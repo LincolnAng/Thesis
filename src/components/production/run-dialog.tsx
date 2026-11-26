@@ -172,7 +172,7 @@ export function RunDialog({ existing, onClose }: { existing?: ProductionRun; onC
       out.push({
         ...blankEntryDraft("INVENTORY_IN", `Lot ${lot}: made ${l.qty} ${u} of ${fullName(p, products)}`),
         timestamp: stamp,
-        sku: p.name,
+        sku: fullName(p, products),
         quantity: l.qty,
         unit: u,
         lotId: lot,

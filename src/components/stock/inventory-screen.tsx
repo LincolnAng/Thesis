@@ -300,7 +300,7 @@ function AddStockAtBranch({ branches, defaultBranch, onClose }: { branches: Bran
     const unit = product.unit || "jars";
     addEntry({
       ...blankEntryDraft("INVENTORY_IN", `Added ${n} ${unit} of ${fullName(product, products)}`),
-      sku: product.name,
+      sku: fullName(product, products),
       quantity: n,
       unit,
       branch: branch === mainBranch(branches).id ? null : branch,

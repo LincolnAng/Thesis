@@ -117,7 +117,7 @@ export function AddBatchDialog({ onClose }: { onClose: () => void }) {
     if (n > 0) {
       addEntry({
         ...blankEntryDraft("INVENTORY_IN", `Made ${n} ${unit} of ${fullName(product, products)} · lot ${lotId.trim()}`),
-        sku: product.name,
+        sku: fullName(product, products),
         quantity: n,
         unit,
         branch: branch && branch !== mainBranch(branches)?.id ? branch : null,

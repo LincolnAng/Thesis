@@ -18,6 +18,16 @@ export function findProduct(products: Product[], sku: string | null): Product | 
   const n = normalize(sku);
   if (!n) return undefined;
   return (
+    // A size by its full name — the family's name and the size, which is how the app writes it
+    // everywhere ("MKC Tablea · 150 g"). Checked first, and by the family's name rather than the
+    // size's own, because a size's own name can lag behind a renamed family: when the 1 kg was
+    // renamed "Tablea" and the smaller sizes kept "Tableya", "MKC Tablea · 150 g" stopped
+    // matching any size exactly and fell through to the 1 kg.
+    products.find((p) => {
+      if (!p.sizeLabel) return false;
+      const family = p.sizeOfId ? (products.find((h) => h.id === p.sizeOfId)?.name ?? p.name) : p.name;
+      return normalize(`${family} · ${p.sizeLabel}`) === n;
+    }) ??
     // "Cacao Tablea · 150g" — a size, named the way the app writes it, before the bare family
     // name could match whichever size happens to come first.
     products.find((p) => p.sizeLabel && normalize(`${p.name} · ${p.sizeLabel}`) === n) ??

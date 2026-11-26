@@ -19,6 +19,7 @@ import {
   type SupplierRow,
 } from "./sheet-shapes";
 import { findProduct } from "@/lib/summary/product-match";
+import { fullName } from "@/lib/summary/product-sizes";
 import { componentDraws, drawOf } from "@/lib/production/batch-draws";
 import { ENTRY_TYPE_LABELS, formatPeso } from "@/lib/format";
 import { isMaterialUse, isMaterialWaste } from "@/lib/transactions/waste";
@@ -1387,7 +1388,7 @@ export function recordBatch(productId: string, jars: number) {
     amount: null,
     quantity: jars,
     unit: "jars",
-    sku: product.name,
+    sku: fullName(product, state.products),
     counterparty: null,
     location: null,
     priceType: null,

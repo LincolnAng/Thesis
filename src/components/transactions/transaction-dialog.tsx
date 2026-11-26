@@ -477,7 +477,8 @@ export function TransactionDialog({
       const p = products.find((x) => x.id === lostProduct);
       Object.assign(d, {
         type: "WASTE",
-        sku: p?.name ?? null,
+        // The size too: sizes share a family name, and the bare name matches whichever comes first.
+        sku: p ? fullName(p, products) : null,
         quantity: num(lostQty),
         unit: p?.unit ?? null,
         amount: exec ? lostValue : (e?.amount ?? null),

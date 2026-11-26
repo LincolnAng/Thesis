@@ -468,7 +468,7 @@ function prepareTransaction(input: Record<string, unknown>, view: AgentView): To
     const it = items[0];
     const p = it ? resolve(String(it.product ?? "")) : null;
     if (!it) missing.push("Which product?");
-    if (p) Object.assign(draft, { sku: p.name, unit: p.unit ?? null });
+    if (p) Object.assign(draft, { sku: fullName(p, view.products), unit: p.unit ?? null });
     if (it && Number(it.quantity) > 0) {
       draft.quantity = Number(it.quantity);
       stated.push("sku", "quantity");
