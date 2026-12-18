@@ -1,6 +1,6 @@
 import type { BusinessData } from "@/lib/auth/permissions";
 import type { ProductRow, RecipeRow } from "@/lib/store/sheet-shapes";
-import type { ActivityEvent, CalendarItem, Entry, OrderLine, PaymentMethod, ProductionRun, RawMaterialStock, StaffMember, TimeRecord } from "@/lib/store/types";
+import type { ActivityEvent, CalendarItem, Entry, EventStockMovement, OrderLine, PaymentMethod, ProductionRun, RawMaterialStock, StaffMember, TimeRecord } from "@/lib/store/types";
 import { DEMO_PROFILES } from "./mode";
 
 /**
@@ -379,6 +379,24 @@ export function buildDemoData(now = new Date()): BusinessData {
   }
   entries.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
 
+  // ---- What went to each bazaar and came back: a little more than sold went out, the rest
+  // came home the day after — so the Events tab's counts balance.
+  const eventStock: EventStockMovement[] = [];
+  for (const ev of events.filter((x) => x.status === "closed")) {
+    const sold = new Map<string, number>();
+    for (const e of entries.filter((x) => x.eventId === ev.id && x.type === "SALE")) {
+      const lines = e.lineItems?.length ? e.lineItems : [{ productId: ITEMS.find((i) => lineName(i) === e.sku)?.id ?? null, quantity: e.quantity ?? 0 }];
+      for (const l of lines) if (l.productId) sold.set(l.productId, (sold.get(l.productId) ?? 0) + l.quantity);
+    }
+    const before = addDays(new Date(`${ev.startDate}T00:00:00`), -1);
+    const after = addDays(new Date(`${ev.endDate}T00:00:00`), 1);
+    for (const [productId, qty] of sold) {
+      const extra = r(2, 6);
+      eventStock.push({ id: `demo-evs-${ev.id}-${productId}-out`, eventId: ev.id, productId, type: "sent_out", quantity: qty + extra, createdAt: at(before, 16) });
+      eventStock.push({ id: `demo-evs-${ev.id}-${productId}-back`, eventId: ev.id, productId, type: "sent_back", quantity: extra, createdAt: at(after, 10) });
+    }
+  }
+
   // ---- People.
   const staff: StaffMember[] = [
     { id: "demo-stf-ben", name: "Ben", payType: "monthly", rate: 16000, position: "Sales & front desk", pwd: false, userId: ben.id, startDate: ymd(addDays(start, -120)), active: true, allowanceOnly: false, createdAt: at(start, 9) },
@@ -518,7 +536,7 @@ export function buildDemoData(now = new Date()): BusinessData {
       { category: "Printing & marketing", monthlyBudget: 2500 },
     ],
     events,
-    eventStock: [],
+    eventStock,
     // One machine for each kind of product, so the production plan can put everything on the calendar.
     machines: [
       {

@@ -184,7 +184,7 @@ export function TransactionDialog({
   /** Overrides the heading, e.g. when a prefilled draft is really a new transaction. */
   title?: string;
 }) {
-  const { products, categoryBudgets, rawMaterials, entries, businessSettings, suppliers } = useStore();
+  const { products, categoryBudgets, rawMaterials, entries, businessSettings, suppliers, events } = useStore();
   const costCtx = useCostContext();
   const e = existing;
 
@@ -200,6 +200,9 @@ export function TransactionDialog({
   const [priceType, setPriceType] = useState<Exclude<PriceType, null>>(e?.priceType ?? "standard");
   const [lines, setLines] = useState<Line[]>(() => linesOf(e, products));
   const [customer, setCustomer] = useState<string | null>(e?.type === "SALE" ? e.counterparty : null);
+  // Sold at an event: it comes out of what was sent there, not the main shelf (lib/summary/events).
+  const [saleEvent, setSaleEvent] = useState(e?.type === "SALE" ? (e.eventId ?? "") : "");
+  const eventChoices = events.filter((ev) => ev.status === "open" || ev.id === saleEvent);
   // Expense / asset / capital
   const [what, setWhat] = useState(e && e.type !== "SALE" && e.type !== "WASTE" && e.type !== "CAPITAL" ? (e.sku ?? "") : "");
   // An expense's or other income's kind, as the owners have named and ordered them in Settings.
@@ -409,7 +412,7 @@ export function TransactionDialog({
   const leftAfter = Math.max(0, Math.round((leftBefore - payNum) * 100) / 100);
 
   // --- saving ----------------------------------------------------------------------------
-  const snapshot = JSON.stringify([kind, invKind, branch, date, notes, priceType, lines, customer, what, category, amount, party, lostProduct, lostMaterial, lostQty, matId, matQty, incomeKind, when, method, bank, dueDate, schedule, terms, frequency, instCount, firstDue, defaulted, payAmount, payDate, payMethodPicked, payMethod, payBank]);
+  const snapshot = JSON.stringify([kind, invKind, branch, date, notes, priceType, lines, customer, what, category, amount, party, lostProduct, lostMaterial, lostQty, matId, matQty, incomeKind, saleEvent, when, method, bank, dueDate, schedule, terms, frequency, instCount, firstDue, defaulted, payAmount, payDate, payMethodPicked, payMethod, payBank]);
   // A "within N days" arrangement counts its deadline from the transaction's date.
   const termsDue = dueFromTerms(terms, date);
   const effectiveDue = termsDue ?? dueDate;
@@ -505,6 +508,7 @@ export function TransactionDialog({
         unit: orderLines.length === 1 ? (products.find((p) => p.id === orderLines[0].productId)?.unit ?? null) : null,
         sku: orderLines.length === 1 ? orderLines[0].name : describeOrder(orderLines),
         lineItems: orderLines,
+        eventId: saleEvent || null,
       });
     } else if (kind === "expense") {
       Object.assign(d, { type: "EXPENSE", sku: what.trim(), category, amount: num(amount), quantity: null, unit: null, counterparty: party?.trim() || null, priceType: null, lineItems: null });
@@ -730,6 +734,21 @@ export function TransactionDialog({
           {/* Sale: the order */}
           {kind === "sale" && (
             <>
+              {eventChoices.length > 0 && (
+                <label className="flex flex-col gap-1">
+                  <span className={label}>Sold at an event?</span>
+                  <select value={saleEvent} onChange={(ev) => setSaleEvent(ev.target.value)} className={field}>
+                    <option value="">No — from the shop&apos;s own stock</option>
+                    {eventChoices.map((ev) => (
+                      <option key={ev.id} value={ev.id}>
+                        {ev.name}
+                        {ev.status === "closed" ? " (finished)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                  {saleEvent && <span className="text-[12.5px] text-muted-foreground">Comes out of the stock sent to this event, not Inventory.</span>}
+                </label>
+              )}
               <div className="flex flex-col gap-1.5">
                 <span className={label}>Price type</span>
                 <Segmented ariaLabel="Price type" value={priceType} onChange={changePriceType} choices={PRICE_CHOICES} />
