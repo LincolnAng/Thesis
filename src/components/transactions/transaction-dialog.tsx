@@ -25,6 +25,8 @@ import { cacaoUtilizationPct } from "@/lib/summary/business-config";
 import { branchesOf, mainBranch } from "@/lib/inventory/branches";
 import { suggestedPriceAtBranch as priceAtBranch } from "@/lib/inventory/branch-prices";
 import { currentUser } from "@/lib/auth/current-user";
+import Link from "next/link";
+import { addSupplierPrice, updateRawMaterial } from "@/lib/store/store";
 import type { Entry, InstallmentFrequency, InstallmentUnit, OrderLine, PaymentMethod, PriceType, Product } from "@/lib/store/types";
 import type { EntryDraft } from "@/lib/home/describe-entry";
 
@@ -150,6 +152,11 @@ function linesOf(e: Entry | null, products: Product[]): Line[] {
   return [{ key: product?.id ?? "gone-0", productId: product?.id ?? null, name: product ? fullName(product, products) : e.sku, qty: String(qty), price: String(unit) }];
 }
 
+/** Expense categories that buy something on the materials list in Costing: an expense in one of
+ * these names the material and how much, so it adds to that material's stock. */
+const MATERIAL_CATEGORIES = new Set(["raw_materials", "packaging"]);
+const isMaterialCategory = (c: string | null | undefined) => MATERIAL_CATEGORIES.has(c ?? "");
+
 export function TransactionDialog({
   open,
   onOpenChange,
@@ -169,7 +176,7 @@ export function TransactionDialog({
   /** Overrides the heading, e.g. when a prefilled draft is really a new transaction. */
   title?: string;
 }) {
-  const { products, categoryBudgets, rawMaterials, entries, businessSettings } = useStore();
+  const { products, categoryBudgets, rawMaterials, entries, businessSettings, suppliers } = useStore();
   const costCtx = useCostContext();
   const e = existing;
 
@@ -190,6 +197,12 @@ export function TransactionDialog({
   const [category, setCategory] = useState(e?.type === "EXPENSE" ? (e.category ?? "misc") : "misc");
   const [amount, setAmount] = useState(e && e.type !== "SALE" && e.type !== "WASTE" && e.amount != null ? String(e.amount) : "");
   const [party, setParty] = useState<string | null>(e && e.type !== "SALE" ? e.counterparty : null);
+  // Ingredients and packaging: which material on the Costing list was bought, and how much.
+  const boughtMaterial = e?.type === "EXPENSE" && isMaterialCategory(e.category);
+  const [matId, setMatId] = useState(
+    boughtMaterial ? (rawMaterials.find((m) => m.name.trim().toLowerCase() === (e?.sku ?? "").trim().toLowerCase())?.id ?? "") : "",
+  );
+  const [matQty, setMatQty] = useState(boughtMaterial && e?.quantity ? String(e.quantity) : "");
   // Spoilage
   const [lostProduct, setLostProduct] = useState(e?.type === "WASTE" && !isMaterialWaste(e) ? (findProduct(products, e.sku)?.id ?? "") : "");
   // Waste: which raw material or packaging was lost.
@@ -232,6 +245,27 @@ export function TransactionDialog({
   const showPayment = exec && (owedKind || (kind === "investment" && invKind === "capital"));
   // Everyone records how a sale or expense was paid; terms and debts stay with Executives.
   const showMethodOnly = !exec && (kind === "sale" || kind === "expense");
+
+  // --- materials bought ------------------------------------------------------------------
+  // Only what's already on the materials list in Costing can be picked: a material is added
+  // there, with its unit and cost, before its purchases are tracked here.
+  const tracksMaterial = kind === "expense" && isMaterialCategory(category);
+  const bought = rawMaterials.find((m) => m.id === matId);
+  const materialOptions = rawMaterials
+    .filter((m) => (category === "packaging" ? m.kind === "packaging" : m.kind !== "packaging"))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((m) => ({ value: m.id, label: `${m.name} (${m.unit})` }));
+  const perUnit = bought && num(matQty) > 0 && num(amount) > 0 ? num(amount) / num(matQty) : null;
+
+  /** What this purchase cost goes into Costing: against the supplier when they're on the list,
+   * otherwise as the material's own cost per unit. */
+  function recordPurchasePrice(materialId: string, price: number, quantity: number, unit: string) {
+    if (!(price > 0) || !(quantity > 0)) return;
+    const who = (party ?? "").trim().toLowerCase();
+    const supplier = who ? suppliers.find((s) => s.name.trim().toLowerCase() === who) : undefined;
+    if (supplier) addSupplierPrice({ supplierId: supplier.id, materialId, price, quantity, unit });
+    else updateRawMaterial(materialId, { unitCost: Math.round((price / quantity) * 100) / 100 });
+  }
 
   // --- products --------------------------------------------------------------------------
   const priceOf = (p: Product, type: Exclude<PriceType, null>, at: string = branch) => {
@@ -362,7 +396,7 @@ export function TransactionDialog({
   const leftAfter = Math.max(0, Math.round((leftBefore - payNum) * 100) / 100);
 
   // --- saving ----------------------------------------------------------------------------
-  const snapshot = JSON.stringify([kind, invKind, branch, date, notes, priceType, lines, customer, what, category, amount, party, lostProduct, lostMaterial, lostQty, when, method, bank, dueDate, schedule, terms, frequency, instCount, firstDue, defaulted, payAmount, payDate, payMethodPicked, payMethod, payBank]);
+  const snapshot = JSON.stringify([kind, invKind, branch, date, notes, priceType, lines, customer, what, category, amount, party, lostProduct, lostMaterial, lostQty, matId, matQty, when, method, bank, dueDate, schedule, terms, frequency, instCount, firstDue, defaulted, payAmount, payDate, payMethodPicked, payMethod, payBank]);
   // A "within N days" arrangement counts its deadline from the transaction's date.
   const termsDue = dueFromTerms(terms, date);
   const effectiveDue = termsDue ?? dueDate;
@@ -384,7 +418,10 @@ export function TransactionDialog({
       if (orderLines.some((l) => !(l.unitPrice >= 0))) return "Check the prices — they must be numbers.";
       if (!(customer ?? "").trim()) return "Enter the buyer's name.";
     }
-    if (kind === "expense" && !what.trim()) return "Say what the expense was for.";
+    if (tracksMaterial) {
+      if (!bought) return "Pick which material was bought. Only materials on the Costing list can be picked.";
+      if (!(num(matQty) > 0)) return `Enter how much ${bought.name} was bought.`;
+    } else if (kind === "expense" && !what.trim()) return "Say what the expense was for.";
     if (kind === "expense" && !(party ?? "").trim()) return "Enter who was paid.";
     if (kind === "investment" && invKind === "asset" && !what.trim()) return "Name the asset — for example, Freezer.";
     if (kind === "investment" && invKind === "capital" && !(party ?? "").trim()) return "Who put the money in?";
@@ -457,6 +494,8 @@ export function TransactionDialog({
       });
     } else if (kind === "expense") {
       Object.assign(d, { type: "EXPENSE", sku: what.trim(), category, amount: num(amount), quantity: null, unit: null, counterparty: party?.trim() || null, priceType: null, lineItems: null });
+      // Named exactly as on the materials list, with the amount bought, so the stock goes up.
+      if (tracksMaterial && bought) Object.assign(d, { sku: bought.name, quantity: num(matQty), unit: bought.unit });
     } else if (kind === "investment" && invKind === "capital") {
       Object.assign(d, { type: "CAPITAL", sku: "Capital put in", category: null, amount: num(amount), quantity: null, unit: null, counterparty: party?.trim() || null, priceType: null, lineItems: null });
     } else if (kind === "investment") {
@@ -552,6 +591,7 @@ export function TransactionDialog({
     setSaving(true);
     try {
       onSave(build());
+      if (exec && !e && tracksMaterial && bought) recordPurchasePrice(bought.id, num(amount), num(matQty), bought.unit);
       onOpenChange(false);
     } catch (err) {
       setError(err instanceof PaymentRefused ? err.message : "That didn't save. Check your connection and try again.");
@@ -818,10 +858,7 @@ export function TransactionDialog({
           {/* Expense */}
           {kind === "expense" && (
             <>
-              <label className="flex flex-col gap-1">
-                <span className={label}>What was it for?</span>
-                <input value={what} onChange={(ev) => setWhat(ev.target.value)} placeholder="e.g. Electricity bill" className={field} />
-              </label>
+              {/* Category first: Ingredients and Packaging ask which material instead of "what for". */}
               <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
                 <div className="flex flex-col gap-1">
                   <span className={label}>Category</span>
@@ -840,6 +877,47 @@ export function TransactionDialog({
                   <input inputMode="decimal" value={amount} onChange={(ev) => setAmount(ev.target.value.replace(/[^0-9.]/g, ""))} placeholder="0" className={field} />
                 </label>
               </div>
+              {tracksMaterial ? (
+                <>
+                  <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-[1.6fr_1fr]">
+                    <div className="flex flex-col gap-1">
+                      <span className={label}>
+                        Which {category === "packaging" ? "packaging" : "ingredient"}? <span className="text-danger">*</span>
+                      </span>
+                      <SearchSelect
+                        value={matId}
+                        onChange={setMatId}
+                        ariaLabel={category === "packaging" ? "Packaging bought" : "Ingredient bought"}
+                        placeholder={materialOptions.length ? "Pick from the list…" : "Nothing on the list yet"}
+                        options={materialOptions}
+                        disabled={materialOptions.length === 0}
+                      />
+                    </div>
+                    <label className="flex flex-col gap-1">
+                      <span className={label}>
+                        How much{bought ? ` (${bought.unit})` : ""}? <span className="text-danger">*</span>
+                      </span>
+                      <input inputMode="decimal" value={matQty} onChange={(ev) => setMatQty(ev.target.value.replace(/[^0-9.]/g, ""))} placeholder="0" className={field} />
+                    </label>
+                  </div>
+                  <p className="-mt-1 text-[12.5px] leading-snug text-muted-foreground">
+                    {perUnit !== null && bought && <>That&apos;s {formatPeso(Math.round(perUnit * 100) / 100)} per {bought.unit}, and adds {matQty} {bought.unit} to its stock. </>}
+                    Only {category === "packaging" ? "packaging" : "ingredients"} on the Costing list can be picked.{" "}
+                    {exec ? (
+                      <Link href={`/costing?view=${category === "packaging" ? "packaging" : "materials"}`} className="font-semibold text-cacao" onClick={() => onOpenChange(false)}>
+                        Add it in Costing first
+                      </Link>
+                    ) : (
+                      "Ask an Executive to add a missing one in Costing."
+                    )}
+                  </p>
+                </>
+              ) : (
+                <label className="flex flex-col gap-1">
+                  <span className={label}>What was it for?</span>
+                  <input value={what} onChange={(ev) => setWhat(ev.target.value)} placeholder="e.g. Electricity bill" className={field} />
+                </label>
+              )}
               <label className="flex flex-col gap-1">
                 <span className={label}>
                   Paid to <span className="text-danger">*</span>

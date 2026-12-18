@@ -68,7 +68,7 @@ const key = () => `row-${++seq}`;
  *   1  Raw materials in   every raw material (or packaging, like boxes) put in: which, how much, the unit
  *   2  Usable, waste, excess   for each raw material: what came out usable, what was lost, and
  *                         what was made but not packed
- *   3  Tablea pellets      made from the usable
+ *   3  Tablea tablets      made from the usable
  *   4  Finished products   typed by name, how many, and the packaging each went into
  *
  * The raw materials come off their shelf; the products go on theirs (taking their packaging, but
@@ -147,7 +147,7 @@ export function RunDialog({ existing, onClose }: { existing?: ProductionRun; onC
     const unknown = madeLines.find((l) => !l.product);
     if (unknown) return setError(`No product called “${unknown.row.name.trim()}” — check the name, or add it in Costing first.`);
     if (outputs.some((o) => (num(o.usable) > 0 || num(o.waste) > 0 || num(o.excess) > 0) && !o.materialId)) return setError("Pick which raw material each usable, waste and excess row is for.");
-    if (pelletsQty > usableTotal + 1e-9 && usableTotal > 0) return setError("More tablea pellets than usable — check the two amounts.");
+    if (pelletsQty > usableTotal + 1e-9 && usableTotal > 0) return setError("More tablea tablets than usable — check the two amounts.");
 
     // The time of day now, on the day picked — so a run logged late still sorts by when it was made.
     const stamp = new Date(`${date}T${today.toTimeString().slice(0, 8)}`).toISOString();
@@ -219,7 +219,7 @@ export function RunDialog({ existing, onClose }: { existing?: ProductionRun; onC
       <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{existing ? "Change production" : "Log production"}</DialogTitle>
-          <DialogDescription>Raw materials in → usable, waste and excess → tablea pellets → finished products.</DialogDescription>
+          <DialogDescription>Raw materials in → usable, waste and excess → tablea tablets → finished products.</DialogDescription>
         </DialogHeader>
         <datalist id="run-products">
           {productNames.map((n) => (
@@ -386,9 +386,9 @@ export function RunDialog({ existing, onClose }: { existing?: ProductionRun; onC
             </p>
           </Section>
 
-          <Section title="3 · Tablea pellets">
+          <Section title="3 · Tablea tablets">
             <label className={labelCls}>
-              Pellets made ({firstUnit})
+              Tablets made ({firstUnit})
               <input inputMode="decimal" value={pellets ?? (usableTotal ? String(usableTotal) : "")} onChange={(e) => setPellets(decimal(e.target.value))} placeholder="0" className={fieldCls} />
             </label>
           </Section>

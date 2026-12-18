@@ -8,8 +8,8 @@ import type { Entry, Product, ProductionRun, RawMaterialStock, TingiMove } from 
 /**
  * Production runs and the leftover cacao bucket, worked out from what was logged.
  *
- * A run goes raw cacao → roaster → usable cacao → tablea pellets (+ any taken from tingi) →
- * finished products, and whatever pellets weren't used go into a product's tingi. Tingi is
+ * A run goes raw cacao → roaster → usable cacao → tablea tablets (+ any taken from tingi) →
+ * finished products, and whatever tablets weren't used go into a product's tingi. Tingi is
  * always what went in minus what came out — never a stored total.
  *
  * Pure: no store, no React.
@@ -35,13 +35,13 @@ export function cacaoPerUnit(product: Product, materialId: string): number {
 }
 
 /**
- * Tingi is tablea pellets and nothing else: what a run doesn't pack, kept loose until it's
+ * Tingi is tablea tablets and nothing else: what a run doesn't pack, kept loose until it's
  * repacked into finished products. One store, in kilos. New moves carry this id; older ones
- * filed under a product still count, since tingi was only ever pellets.
+ * filed under a product still count, since tingi was only ever tablets.
  */
-export const TINGI = { id: "tablea-pellets", name: "Tablea pellets", unit: "kg" } as const;
+export const TINGI = { id: "tablea-pellets", name: "Tablea tablets", unit: "kg" } as const;
 
-/** Kilos of tablea pellets in tingi: everything put in, less everything taken out. */
+/** Kilos of tablea tablets in tingi: everything put in, less everything taken out. */
 export function tingiBalance(moves: TingiMove[]): number {
   return round(moves.reduce((t, m) => t + (convertQuantity(m.qty, m.unit, TINGI.unit) ?? 0) * (m.direction === "in" ? 1 : -1), 0));
 }

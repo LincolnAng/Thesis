@@ -40,7 +40,7 @@ function Step({ label, value, unit, note, tone }: { label: string; value: number
 /**
  * Production: what was actually made, laid out like Transactions — the month (or all time) and
  * the Log production button at the top, what it added up to, then one row per batch: its name,
- * the raw material put in, what was usable from it, the tablea pellets made from that, the
+ * the raw material put in, what was usable from it, the tablea tablets made from that, the
  * finished products made from the pellets, what was wasted or left over (excess) and the
  * packaging used. Forecast is what to make next; this
  * is what happened.
@@ -93,16 +93,16 @@ export function ProductionLogScreen() {
           </button>
         </div>
 
-        {/* Raw → usable → tablea pellets → products, with what was left over. */}
+        {/* Raw → usable → tablea tablets → products, with what was left over. */}
         <section className="grid grid-cols-2 gap-3 min-[1100px]:flex min-[900px]:items-stretch min-[900px]:gap-2" aria-label="Production summary">
           <Step label="Raw materials in" value={totals.raw} unit={unit} note={`${totals.runs} ${totals.runs === 1 ? "batch" : "batches"}`} />
           <ArrowRight className="hidden h-5 w-5 shrink-0 self-center text-muted-foreground min-[1100px]:block" />
           <Step label="Usable" value={totals.usable} unit={unit} note={totals.yield === null ? "Nothing put in" : `${Math.round(totals.yield * 100)}% of the raw`} />
           <ArrowRight className="hidden h-5 w-5 shrink-0 self-center text-muted-foreground min-[1100px]:block" />
-          <Step label="Tablea pellets" value={totals.pellets} unit={unit} note={totals.usable > 0 ? `${Math.round((totals.pellets / totals.usable) * 100)}% of the usable` : "Made from the usable"} />
+          <Step label="Tablea tablets" value={totals.pellets} unit={unit} note={totals.usable > 0 ? `${Math.round((totals.pellets / totals.usable) * 100)}% of the usable` : "Made from the usable"} />
           <ArrowRight className="hidden h-5 w-5 shrink-0 self-center text-muted-foreground min-[1100px]:block" />
           <Step
-            label="Pellets into products"
+            label="Tablets into products"
             value={totals.intoProducts}
             unit={unit}
             note={`${madeUnits} units made`}
@@ -153,7 +153,7 @@ export function ProductionLogScreen() {
 /**
  * One row per batch, in fixed columns like the Transactions table:
  *
- *   Date · Lot · Raw materials in · Usable · Tablea pellets · Finished products · Waste & excess · Packaging · Recorded by · Actions
+ *   Date · Lot · Raw materials in · Usable · Tablea tablets · Finished products · Waste & excess · Packaging · Recorded by · Actions
  */
 function RunTable({ runs, canChange, onEdit }: { runs: ProductionRun[]; canChange: boolean; onEdit: (r: ProductionRun) => void }) {
   const { entries, products, rawMaterials, businessSettings } = useStore();
@@ -177,7 +177,7 @@ function RunTable({ runs, canChange, onEdit }: { runs: ProductionRun[]; canChang
         </colgroup>
         <thead className="border-b border-line/15 bg-secondary">
           <tr>
-            {["Date", "Lot", "Raw materials in", "Usable", "Tablea pellets", "Finished products", "Waste & excess", "Packaging", "Recorded by", "Actions"].map((h) => (
+            {["Date", "Lot", "Raw materials in", "Usable", "Tablea tablets", "Finished products", "Waste & excess", "Packaging", "Recorded by", "Actions"].map((h) => (
               <th key={h} scope="col" className={th}>
                 {h}
               </th>
@@ -262,7 +262,7 @@ function RunTable({ runs, canChange, onEdit }: { runs: ProductionRun[]; canChang
                   )}
                   {r.intoProductsQty > 0 && (
                     <span className="mt-0.5 block text-[11.5px] text-muted-foreground">
-                      {r.intoProductsQty} {u} of pellets went in
+                      {r.intoProductsQty} {u} of tablets went in
                     </span>
                   )}
                 </td>

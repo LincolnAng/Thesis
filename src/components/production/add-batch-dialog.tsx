@@ -76,7 +76,7 @@ export const packagingUsed = (lines: PackagingLine[]) => lines.filter((l) => num
 
 /**
  * Add: a batch that was just made. No price — that's set in Costing. It says how many finished
- * units came out, how many tablea pellets were left loose (into tingi), the lot number
+ * units came out, how many tablea tablets were left loose (into tingi), the lot number
  * and expiry on the label, and the packaging it went into, which comes off the packaging stock.
  * The ingredients come off by the recipe, as for any batch.
  */
