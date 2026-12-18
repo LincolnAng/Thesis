@@ -3,7 +3,7 @@
 import { SearchSelect } from "@/components/ui/search-select";
 import { productOptions } from "@/lib/summary/search-options";
 import { useMemo, useRef, useState } from "react";
-import { ArrowRightLeft, Camera, Package, Plus, Settings2 } from "lucide-react";
+import { ArrowRightLeft, Camera, Package, Plus, Settings2, FileText } from "lucide-react";
 import { Page } from "@/components/layout/page";
 import { BUTTON, Pill } from "@/components/ui/kit";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -12,6 +12,7 @@ import { isExecutive, useCurrentUser } from "@/lib/auth/current-user";
 import { addEntry, addStockTransfer, setBusinessSetting, updateProduct, updateRawMaterial } from "@/lib/store/store";
 import { blankEntryDraft } from "@/lib/store/blank-draft";
 import { setProductPhoto, shrinkImage, useProductPhotos } from "@/lib/products/photos";
+import { ProductListDialog } from "@/components/inventory/product-list-dialog";
 import { profileColor } from "@/lib/auth/profile-colors";
 import { familiesOf, fullName, sizeName } from "@/lib/summary/product-sizes";
 import { productExpiry } from "@/lib/summary/product-lots";
@@ -115,7 +116,7 @@ export function InventoryScreen() {
   const photos = useProductPhotos();
   const branches = branchesOf(businessSettings);
   const [view, setView] = useState<string>("all");
-  const [dialog, setDialog] = useState<"add" | "move" | "branches" | null>(null);
+  const [dialog, setDialog] = useState<"add" | "move" | "branches" | "list" | null>(null);
   const within = expiringWithinDays(businessSettings);
 
   const byBranch = useMemo(
@@ -151,6 +152,9 @@ export function InventoryScreen() {
               <ArrowRightLeft className="h-4 w-4" /> {branches.length === 2 ? `Transfer ${branches[0].name} → ${branches[1].name}` : "Transfer stock"}
             </button>
           )}
+          <button type="button" onClick={() => setDialog("list")} className={BUTTON.secondary}>
+            <FileText className="h-4 w-4" /> Product list
+          </button>
           <button type="button" onClick={() => setDialog("add")} className={BUTTON.primary}>
             <Plus className="h-4 w-4" /> Add stock
           </button>
@@ -271,6 +275,7 @@ export function InventoryScreen() {
         })}
       </div>
 
+      {dialog === "list" && <ProductListDialog exec={exec} onClose={() => setDialog(null)} />}
       {dialog === "add" && <AddStockAtBranch branches={branches} defaultBranch={view === "all" ? mainBranch(branches).id : view} onClose={() => setDialog(null)} />}
       {dialog === "move" && <MoveStock branches={branches} byBranch={byBranch} onClose={() => setDialog(null)} />}
       {dialog === "branches" && <BranchesDialog branches={branches} onClose={() => setDialog(null)} />}

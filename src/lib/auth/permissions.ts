@@ -83,7 +83,8 @@ const EMPLOYEE_SETTING_KEYS = new Set([
 ]);
 // Selling prices at a branch (Manila's include freight) are prices, so employees see them; the
 // freight cost behind them is not.
-const EMPLOYEE_SETTING_PREFIXES = ["shelfLifeDays:", "eventPlan:", "seasonality:", "branchPrice:"];
+// "moq:" and "priceList…": the product list for distributors, which anyone may print.
+const EMPLOYEE_SETTING_PREFIXES = ["shelfLifeDays:", "eventPlan:", "seasonality:", "branchPrice:", "moq:", "priceList"];
 
 /**
  * Settings anyone may change — the production plan's, none of them money: a day off on the
