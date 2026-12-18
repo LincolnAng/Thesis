@@ -20,6 +20,7 @@ import {
 } from "./sheet-shapes";
 import { findProduct } from "@/lib/summary/product-match";
 import { fullName } from "@/lib/summary/product-sizes";
+import { setKindLabels } from "@/lib/transactions/categories";
 import { componentDraws, drawOf } from "@/lib/production/batch-draws";
 import { ENTRY_TYPE_LABELS, formatPeso } from "@/lib/format";
 import { isMaterialUse, isMaterialWaste } from "@/lib/transactions/waste";
@@ -195,6 +196,7 @@ function ensureHydrated() {
   if (!hydrated) {
     state = loadState();
     hydrated = true;
+    syncKindLabels();
   }
   // Nothing to load until someone has signed in: the server answers per profile, and an
   // unsigned request is refused.
@@ -756,7 +758,16 @@ export function getServerSnapshot(): StoreState {
 function setState(updater: (prev: StoreState) => StoreState) {
   ensureHydrated();
   state = updater(state);
+  syncKindLabels();
   emit();
+}
+
+/** Keeps the expense and income kinds' names (lib/transactions/categories) in step with Settings. */
+let labelsFor: unknown = null;
+function syncKindLabels() {
+  if (labelsFor === state.businessSettings) return;
+  labelsFor = state.businessSettings;
+  setKindLabels(state.businessSettings, Object.keys(state.categoryBudgets));
 }
 
 function genId(prefix: string): string {

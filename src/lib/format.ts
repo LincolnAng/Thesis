@@ -112,6 +112,7 @@ export const ENTRY_TYPE_LABELS: Record<string, string> = {
   EXPENSE: "Expense",
   RND: "Investment (owner-funded)",
   CAPITAL: "Capital put in",
+  INCOME: "Other income",
   ASSET: "Long-term asset",
   INVENTORY_IN: "Batch made",
   INVENTORY_OUT: "Stock out",

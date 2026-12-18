@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { MapPin, Trash2, Banknote, Check, CircleCheck, Clock, FileText, Smartphone, CalendarRange, CalendarCheck, HandCoins, Heart, Boxes, Landmark, Minus, PackageX, Plus, Receipt, Search, ShoppingBag, Tag, Wrench, X, type LucideIcon } from "lucide-react";
+import { Coins, MapPin, Trash2, Banknote, Check, CircleCheck, Clock, FileText, Smartphone, CalendarRange, CalendarCheck, HandCoins, Heart, Boxes, Landmark, Minus, PackageX, Plus, Receipt, Search, ShoppingBag, Tag, Wrench, X, type LucideIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Segmented, type Choice } from "@/components/ui/segmented";
 import { SearchSelect } from "@/components/ui/search-select";
@@ -12,12 +12,12 @@ import { useStore } from "@/lib/store/use-store";
 import { useCostContext } from "@/lib/summary/use-cost-context";
 import { effectiveProductPrice, productCostPerJar } from "@/lib/summary/recipe-cost";
 import { spoiledValue } from "@/lib/summary/spoilage";
-import { allExpenseCategories } from "@/lib/summary/expenses-summary";
+import { expenseKinds, incomeKinds } from "@/lib/transactions/categories";
 import { familiesOf, fullName, sizeName } from "@/lib/summary/product-sizes";
 import { findProduct } from "@/lib/summary/product-match";
 import { addPayment, dueFromTerms, FREQUENCY_LABELS, frequencyLabel, installmentSchedule, outstanding, paidSoFar, PAYMENT_TERMS, UNIT_WORDS } from "@/lib/transactions/ledger";
 import { describeOrder, lineSubtotal, orderQuantity, orderTotal } from "@/lib/transactions/order-lines";
-import { COMMON_BANKS, COMMON_EWALLETS, EXPENSE_CATEGORY_LABELS, describePaymentMethod, formatDate, formatPeso, namesProvider } from "@/lib/format";
+import { COMMON_BANKS, COMMON_EWALLETS, describePaymentMethod, formatDate, formatPeso, namesProvider } from "@/lib/format";
 import { PAYROLL_CATEGORIES } from "@/lib/auth/permissions";
 import { isMaterialWaste, MATERIAL_WASTE } from "@/lib/transactions/waste";
 import { groupOf, materialStanding } from "@/lib/summary/material-stock";
@@ -33,7 +33,13 @@ import type { EntryDraft } from "@/lib/home/describe-entry";
 /** The big decisions: equal tiles, icon over label, one row. */
 function Tiles<T extends string>({ choices, value, onChange, ariaLabel }: { choices: Choice<T>[]; value: T; onChange: (v: T) => void; ariaLabel: string }) {
   return (
-    <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${choices.length}, minmax(0, 1fr))` }} role="radiogroup" aria-label={ariaLabel}>
+    <div
+      // Six kinds don't fit one row on a phone: three a row there, all six from tablet width.
+      className={`grid gap-2 ${choices.length > 5 ? "grid-cols-3 min-[560px]:grid-cols-6" : ""}`}
+      style={choices.length > 5 ? undefined : { gridTemplateColumns: `repeat(${choices.length}, minmax(0, 1fr))` }}
+      role="radiogroup"
+      aria-label={ariaLabel}
+    >
       {choices.map(({ value: v, label, icon: Icon }) => {
         const on = value === v;
         return (
@@ -56,7 +62,7 @@ function Tiles<T extends string>({ choices, value, onChange, ariaLabel }: { choi
   );
 }
 
-const KIND_ICON: Record<Kind, LucideIcon> = { sale: ShoppingBag, expense: Receipt, investment: Landmark, spoilage: PackageX, waste: Trash2 };
+const KIND_ICON: Record<Kind, LucideIcon> = { sale: ShoppingBag, income: Coins, expense: Receipt, investment: Landmark, spoilage: PackageX, waste: Trash2 };
 const PRICE_CHOICES: Choice<Exclude<PriceType, null>>[] = [
   { value: "standard", label: "Regular", icon: Tag },
   { value: "friend", label: "Friend", icon: Heart },
@@ -78,6 +84,7 @@ class PaymentRefused extends Error {}
  * Add or change a transaction — one compact form, laid out by what kind of transaction it is:
  *
  *   Sale         tick the products in the order and how many of each; the total adds itself up
+ *   Other income money in that isn't a sale — a refund, interest, a grant — and what kind
  *   Expense      what it was for, its category, how much, and whether it's paid yet
  *   Investment   money put in (capital) or something bought to keep (a long-term asset)
  *   Spoilage     what was lost and how many
@@ -91,11 +98,11 @@ class PaymentRefused extends Error {}
  * anything was typed.
  */
 
-type Kind = "sale" | "expense" | "investment" | "spoilage" | "waste";
+type Kind = "sale" | "income" | "expense" | "investment" | "spoilage" | "waste";
 type InvestmentKind = "capital" | "asset";
 type When = "now" | "later";
 
-const KIND_LABEL: Record<Kind, string> = { sale: "Sale", expense: "Expense", investment: "Investment", spoilage: "Spoilage", waste: "Waste" };
+const KIND_LABEL: Record<Kind, string> = { sale: "Sale", income: "Other income", expense: "Expense", investment: "Investment", spoilage: "Spoilage", waste: "Waste" };
 
 function today(): string {
   const d = new Date();
@@ -119,6 +126,7 @@ const num = (raw: string) => {
 function kindOf(e: Entry | null): Kind {
   if (!e) return "sale";
   if (e.type === "EXPENSE") return "expense";
+  if (e.type === "INCOME") return "income";
   if (e.type === "CAPITAL" || e.type === "ASSET") return "investment";
   if (e.type === "WASTE") return isMaterialWaste(e) ? "waste" : "spoilage";
   return "sale";
@@ -194,7 +202,12 @@ export function TransactionDialog({
   const [customer, setCustomer] = useState<string | null>(e?.type === "SALE" ? e.counterparty : null);
   // Expense / asset / capital
   const [what, setWhat] = useState(e && e.type !== "SALE" && e.type !== "WASTE" && e.type !== "CAPITAL" ? (e.sku ?? "") : "");
+  // An expense's or other income's kind, as the owners have named and ordered them in Settings.
+  const budgetKeys = [...new Set([...Object.keys(categoryBudgets), ...entries.filter((x) => x.type === "EXPENSE" && x.category).map((x) => x.category as string)])];
+  const expenseKindList = expenseKinds(businessSettings, budgetKeys);
+  const incomeKindList = incomeKinds(businessSettings);
   const [category, setCategory] = useState(e?.type === "EXPENSE" ? (e.category ?? "misc") : "misc");
+  const [incomeKind, setIncomeKind] = useState(e?.type === "INCOME" ? (e.category ?? "other_income") : "other_income");
   const [amount, setAmount] = useState(e && e.type !== "SALE" && e.type !== "WASTE" && e.amount != null ? String(e.amount) : "");
   const [party, setParty] = useState<string | null>(e && e.type !== "SALE" ? e.counterparty : null);
   // Ingredients and packaging: which material on the Costing list was bought, and how much.
@@ -240,9 +253,9 @@ export function TransactionDialog({
   const [saving, setSaving] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
-  const kinds: Kind[] = exec ? ["sale", "expense", "investment", "spoilage", "waste"] : ["sale", "expense", "spoilage", "waste"];
+  const kinds: Kind[] = exec ? ["sale", "income", "expense", "investment", "spoilage", "waste"] : ["sale", "expense", "spoilage", "waste"];
   const owedKind = kind === "sale" || kind === "expense" || (kind === "investment" && invKind === "asset");
-  const showPayment = exec && (owedKind || (kind === "investment" && invKind === "capital"));
+  const showPayment = exec && (owedKind || kind === "income" || (kind === "investment" && invKind === "capital"));
   // Everyone records how a sale or expense was paid; terms and debts stay with Executives.
   const showMethodOnly = !exec && (kind === "sale" || kind === "expense");
 
@@ -396,7 +409,7 @@ export function TransactionDialog({
   const leftAfter = Math.max(0, Math.round((leftBefore - payNum) * 100) / 100);
 
   // --- saving ----------------------------------------------------------------------------
-  const snapshot = JSON.stringify([kind, invKind, branch, date, notes, priceType, lines, customer, what, category, amount, party, lostProduct, lostMaterial, lostQty, matId, matQty, when, method, bank, dueDate, schedule, terms, frequency, instCount, firstDue, defaulted, payAmount, payDate, payMethodPicked, payMethod, payBank]);
+  const snapshot = JSON.stringify([kind, invKind, branch, date, notes, priceType, lines, customer, what, category, amount, party, lostProduct, lostMaterial, lostQty, matId, matQty, incomeKind, when, method, bank, dueDate, schedule, terms, frequency, instCount, firstDue, defaulted, payAmount, payDate, payMethodPicked, payMethod, payBank]);
   // A "within N days" arrangement counts its deadline from the transaction's date.
   const termsDue = dueFromTerms(terms, date);
   const effectiveDue = termsDue ?? dueDate;
@@ -425,7 +438,8 @@ export function TransactionDialog({
     if (kind === "expense" && !(party ?? "").trim()) return "Enter who was paid.";
     if (kind === "investment" && invKind === "asset" && !what.trim()) return "Name the asset — for example, Freezer.";
     if (kind === "investment" && invKind === "capital" && !(party ?? "").trim()) return "Who put the money in?";
-    if ((kind === "expense" || kind === "investment") && !(num(amount) > 0)) return "Enter the amount in pesos.";
+    if ((kind === "expense" || kind === "investment" || kind === "income") && !(num(amount) > 0)) return "Enter the amount in pesos.";
+    if (kind === "income" && !what.trim()) return "Say what the money was for — for example, Refund from PackRight.";
     if (kind === "spoilage") {
       if (!lostProduct) return "Pick what was lost.";
       if (!(num(lostQty) > 0)) return "How many were lost?";
@@ -496,6 +510,8 @@ export function TransactionDialog({
       Object.assign(d, { type: "EXPENSE", sku: what.trim(), category, amount: num(amount), quantity: null, unit: null, counterparty: party?.trim() || null, priceType: null, lineItems: null });
       // Named exactly as on the materials list, with the amount bought, so the stock goes up.
       if (tracksMaterial && bought) Object.assign(d, { sku: bought.name, quantity: num(matQty), unit: bought.unit });
+    } else if (kind === "income") {
+      Object.assign(d, { type: "INCOME", sku: what.trim(), category: incomeKind, amount: num(amount), quantity: null, unit: null, counterparty: party?.trim() || null, priceType: null, lineItems: null });
     } else if (kind === "investment" && invKind === "capital") {
       Object.assign(d, { type: "CAPITAL", sku: "Capital put in", category: null, amount: num(amount), quantity: null, unit: null, counterparty: party?.trim() || null, priceType: null, lineItems: null });
     } else if (kind === "investment") {
@@ -540,8 +556,8 @@ export function TransactionDialog({
     }
 
     const bankName = namesProvider(method) ? bank.trim() || null : null;
-    if (kind === "investment" && invKind === "capital") {
-      // Capital is recorded when the money arrives, so it is always received in full.
+    if (kind === "income" || (kind === "investment" && invKind === "capital")) {
+      // Capital and other income are recorded when the money arrives, so always received in full.
       Object.assign(d, { paymentTerm: null, dueDate: null, amountPaid: null, paymentStatus: null, settledAt: null, paymentMethod: method, bankName, payments: null });
       return d;
     }
@@ -855,6 +871,41 @@ export function TransactionDialog({
             </>
           )}
 
+          {/* Other income */}
+          {kind === "income" && (
+            <>
+              <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
+                <div className="flex flex-col gap-1">
+                  <span className={label}>Kind of income</span>
+                  <SearchSelect
+                    value={incomeKind}
+                    onChange={setIncomeKind}
+                    ariaLabel="Kind of income"
+                    options={incomeKindList.filter((c) => !c.hidden || c.key === incomeKind).map((c) => ({ value: c.key, label: c.label }))}
+                  />
+                </div>
+                <label className="flex flex-col gap-1">
+                  <span className={label}>Amount received (₱)</span>
+                  <input inputMode="decimal" value={amount} onChange={(ev) => setAmount(ev.target.value.replace(/[^0-9.]/g, ""))} placeholder="0" className={field} />
+                </label>
+              </div>
+              <label className="flex flex-col gap-1">
+                <span className={label}>What was it for?</span>
+                <input value={what} onChange={(ev) => setWhat(ev.target.value)} placeholder="e.g. Refund for damaged pouches" className={field} />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className={label}>From (optional)</span>
+                <input value={party ?? ""} onChange={(ev) => setParty(ev.target.value)} placeholder="Who paid it" className={field} />
+              </label>
+              <p className="-mt-1 text-[12.5px] leading-snug text-muted-foreground">
+                Counted in money received and money earned, but not in sales.{" "}
+                <Link href="/settings?tab=types" className="font-semibold text-cacao" onClick={() => onOpenChange(false)}>
+                  Edit the kinds
+                </Link>
+              </p>
+            </>
+          )}
+
           {/* Expense */}
           {kind === "expense" && (
             <>
@@ -866,10 +917,12 @@ export function TransactionDialog({
                     value={category}
                     onChange={setCategory}
                     ariaLabel="Category"
-                    options={allExpenseCategories(categoryBudgets)
+                    options={expenseKindList
+                      // Hidden kinds stay off the list, except on a record already filed under one.
+                      .filter((c) => !c.hidden || c.key === category)
                       // Salaries are the owners' to record.
-                      .filter((c) => exec || !PAYROLL_CATEGORIES.has(c.toLowerCase()))
-                      .map((c) => ({ value: c, label: EXPENSE_CATEGORY_LABELS[c] ?? c }))}
+                      .filter((c) => exec || !PAYROLL_CATEGORIES.has(c.key.toLowerCase()))
+                      .map((c) => ({ value: c.key, label: c.label }))}
                   />
                 </div>
                 <label className="flex flex-col gap-1">

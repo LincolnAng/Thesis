@@ -4,7 +4,7 @@ import { cashMovements, dayOf, methodOf, obligationKind, outstanding } from "@/l
 import { isMaterialWaste } from "@/lib/transactions/waste";
 import { findProduct } from "@/lib/summary/product-match";
 import { fullName } from "@/lib/summary/product-sizes";
-import { EXPENSE_CATEGORY_LABELS } from "@/lib/format";
+import { labelOfKind } from "@/lib/transactions/categories";
 
 /**
  * The sales and expense report the Transactions tab downloads: an executive summary on top
@@ -84,6 +84,7 @@ export function buildSalesReport(entries: Entry[], products: Product[], o: Repor
   const moneyIn = sum(moves.filter((m) => m.direction === "in"), (m) => m.amount);
   const moneyOut = sum(moves.filter((m) => m.direction === "out"), (m) => m.amount);
   const salesTotal = sum(sales, (e) => e.amount ?? 0);
+  const otherIncome = sum(within.filter((e) => e.type === "INCOME"), (e) => e.amount ?? 0);
   const expenseTotal = sum(expenses, (e) => e.amount ?? 0);
   const spoiled = sum(spoilage, (e) => e.amount ?? 0);
   const wasted = sum(waste, (e) => e.amount ?? 0);
@@ -106,7 +107,7 @@ export function buildSalesReport(entries: Entry[], products: Product[], o: Repor
 
   const byCategory = new Map<string, { label: string; amount: number; count: number }>();
   for (const e of expenses) {
-    const label = EXPENSE_CATEGORY_LABELS[e.category ?? ""] ?? e.category ?? "Other";
+    const label = labelOfKind(e.category);
     const cur = byCategory.get(label) ?? { label, amount: 0, count: 0 };
     cur.amount = r2(cur.amount + (e.amount ?? 0));
     cur.count += 1;
@@ -118,7 +119,9 @@ export function buildSalesReport(entries: Entry[], products: Product[], o: Repor
   const summary: SalesReport["summary"] = [];
   if (has("sales")) summary.push({ label: "Sales", value: salesTotal, note: `${sales.length} ${sales.length === 1 ? "sale" : "sales"}` });
   if (has("expenses")) summary.push({ label: "Expenses", value: expenseTotal, note: `${expenses.length} ${expenses.length === 1 ? "expense" : "expenses"}` });
-  if (has("sales") && has("expenses")) summary.push({ label: "Sales less expenses", value: r2(salesTotal - expenseTotal - (has("spoilage") ? spoiled : 0)) });
+  if (otherIncome > 0) summary.push({ label: "Other income", value: r2(otherIncome), note: "Refunds, interest, grants — not sales" });
+  if (has("sales") && has("expenses"))
+    summary.push({ label: otherIncome > 0 ? "Sales and other income, less expenses" : "Sales less expenses", value: r2(salesTotal + otherIncome - expenseTotal - (has("spoilage") ? spoiled : 0)) });
   if (o.showOwed) {
     summary.push({ label: "Money in (cash received)", value: moneyIn });
     summary.push({ label: "Money out (cash paid)", value: moneyOut });
@@ -206,7 +209,7 @@ export function buildSalesReport(entries: Entry[], products: Product[], o: Repor
         head: ["Date", "Paid to", "For", "Category", "Paid by", "Recorded by", "Amount (PHP)"],
         rows: [...expenses]
           .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
-          .map((e) => [dayOf(e.timestamp), e.counterparty ?? "", e.sku ?? "", EXPENSE_CATEGORY_LABELS[e.category ?? ""] ?? e.category ?? "", methodText(e), e.loggedByName ?? "", e.amount ?? 0]),
+          .map((e) => [dayOf(e.timestamp), e.counterparty ?? "", e.sku ?? "", labelOfKind(e.category), methodText(e), e.loggedByName ?? "", e.amount ?? 0]),
         total: ["Total", "", "", "", "", "", expenseTotal],
         money: [6],
       });

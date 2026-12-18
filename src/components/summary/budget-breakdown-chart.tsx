@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { Panel } from "@/components/layout/containers";
-import { EXPENSE_CATEGORY_LABELS, formatPeso } from "@/lib/format";
+import { formatPeso } from "@/lib/format";
+import { labelOfKind } from "@/lib/transactions/categories";
 import { allExpenseCategories, expenseCategoryColor } from "@/lib/summary/expenses-summary";
 import type { ExpenseCategory } from "@/lib/store/types";
 import { cn } from "@/lib/utils";
@@ -43,7 +44,7 @@ export function BudgetBreakdownChart({
       allExpenseCategories(categoryBudgets)
         .map((category) => ({
           category,
-          label: EXPENSE_CATEGORY_LABELS[category] ?? category,
+          label: labelOfKind(category),
           color: expenseCategoryColor(category),
           budget: categoryBudgets[category] ?? 0,
           spent: spentByCategory.get(category) ?? 0,

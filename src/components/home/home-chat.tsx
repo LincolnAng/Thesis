@@ -56,7 +56,7 @@ export function HomeChat() {
   const [fullEdit, setFullEdit] = useState<{ messageId: string; entryId: string | null; draft: EntryDraft | null; offer?: boolean } | null>(null);
   // Every kind the full form knows goes there — it handles several products, payment and
   // investments. Batches and notes keep the small inline form.
-  const needsFullForm = (d: EntryDraft) => ["SALE", "EXPENSE", "WASTE", "CAPITAL", "ASSET"].includes(d.type);
+  const needsFullForm = (d: EntryDraft) => ["SALE", "EXPENSE", "WASTE", "CAPITAL", "INCOME", "ASSET"].includes(d.type);
 
   /** A card under BAi's reply offering the full form, filled with whatever was understood. */
   function offerForm(draft: EntryDraft | null, missing: string[]) {

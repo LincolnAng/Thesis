@@ -51,7 +51,7 @@ export function isAnyInvestment(e: Pick<Entry, "type">): boolean {
 
 /** Money coming in: sales and capital. Everything else that moves money is money out. */
 function isMoneyInType(e: Pick<Entry, "type">): boolean {
-  return e.type === "SALE" || e.type === "CAPITAL";
+  return e.type === "SALE" || e.type === "CAPITAL" || e.type === "INCOME";
 }
 
 /** Entry types that can be bought or sold on credit, with a payable or receivable. */
@@ -360,7 +360,7 @@ export function cashMovements(entries: Entry[]): CashMovement[] {
   const out: CashMovement[] = [];
   for (const e of entries) {
     // Capital put in and assets paid for are cash too, so these lists add up to the summary.
-    if (e.type !== "SALE" && e.type !== "EXPENSE" && e.type !== "CAPITAL" && e.type !== "ASSET") continue;
+    if (e.type !== "SALE" && e.type !== "EXPENSE" && e.type !== "CAPITAL" && e.type !== "INCOME" && e.type !== "ASSET") continue;
     const direction = isMoneyInType(e) ? "in" : "out";
     const kind = obligationKind(e);
     const base = { entryId: e.id, direction, party: e.counterparty, item: e.sku } as const;
@@ -490,9 +490,11 @@ export interface LedgerSummary {
   moneyIn: number;
   /** Cash that went out this period: expenses and assets paid for, payments made. */
   moneyOut: number;
-  /** Sales less expenses and spoilage, paid or not. */
+  /** Sales and other income, less expenses and spoilage, paid or not. */
   earned: number;
   sales: number;
+  /** Money in that isn't a sale or capital (refunds, interest, grants), in the period. */
+  otherIncome: number;
   expenses: number;
   spoiled: number;
   /** Raw materials and packaging thrown away, at cost — already in expenses, so not in earned. */
@@ -524,7 +526,8 @@ const inMonth = (iso: string, period: Period) => period === "all" || iso.slice(0
  * paid, in the entry's month.
  */
 export function cashInPeriod(e: Entry, period: Period): number {
-  if (e.type === "CAPITAL") return monthOf(e) === period || period === "all" ? (e.amount ?? 0) : 0;
+  // Capital and other income are recorded when the money arrives: always received in full.
+  if (e.type === "CAPITAL" || e.type === "INCOME") return monthOf(e) === period || period === "all" ? (e.amount ?? 0) : 0;
   if (termOf(e) === "spot") return monthOf(e) === period || period === "all" ? (e.amount ?? 0) : 0;
   if (e.payments?.length) {
     const amount = e.amount ?? 0;
@@ -551,7 +554,7 @@ export function summarize(entries: Entry[], period: Period, now: Date): LedgerSu
   const wasted = sum(inPeriod.filter((e) => e.type === "WASTE" && e.category === "material_waste"), (e) => e.amount ?? 0);
 
   // Cash is looked for across every entry: a payment this month can settle last month's sale.
-  const moving = entries.filter((e) => e.type === "SALE" || e.type === "EXPENSE" || e.type === "ASSET" || e.type === "CAPITAL");
+  const moving = entries.filter((e) => e.type === "SALE" || e.type === "EXPENSE" || e.type === "ASSET" || e.type === "CAPITAL" || e.type === "INCOME");
   const cashIn = moving.filter(isMoneyInType);
   const cashOut = moving.filter((e) => !isMoneyInType(e));
 
@@ -562,11 +565,14 @@ export function summarize(entries: Entry[], period: Period, now: Date): LedgerSu
 
   const salesTotal = sum(sales, (e) => e.amount ?? 0);
   const expensesTotal = sum(expenses, (e) => e.amount ?? 0);
+  // Refunds, interest, grants: earned, but not sales — the forecast and sales figures stay clean.
+  const otherIncome = sum(inPeriod.filter((e) => e.type === "INCOME"), (e) => e.amount ?? 0);
   return {
     moneyIn: sum(cashIn, (e) => cashInPeriod(e, period)),
     moneyOut: sum(cashOut, (e) => cashInPeriod(e, period)),
-    earned: salesTotal - expensesTotal - spoiled,
+    earned: salesTotal + otherIncome - expensesTotal - spoiled,
     sales: salesTotal,
+    otherIncome,
     expenses: expensesTotal,
     spoiled,
     wasted,

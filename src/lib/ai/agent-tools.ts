@@ -11,7 +11,7 @@ import { fullName } from "@/lib/summary/product-sizes";
 import { costPerUnit } from "@/lib/costing/price-calc";
 import { canBeOwed, dueInfo, isAnyInvestment, monthOf, outstanding, paidSoFar, statusOf, summarize, termOf, addPayment } from "@/lib/transactions/ledger";
 import { describeOrder, expandOrderLines, orderQuantity, orderTotal, quantitySold } from "@/lib/transactions/order-lines";
-import { EXPENSE_CATEGORY_LABELS } from "@/lib/format";
+import { labelOfKind, setKindLabels } from "@/lib/transactions/categories";
 
 /**
  * The assistant's tools over the shop's own records — read-only, run on the server, over the
@@ -107,7 +107,7 @@ export const AGENT_TOOLS: Anthropic.Tool[] = [
       type: "object",
       properties: {
         text: { type: "string" },
-        type: { type: "string", enum: ["sale", "expense", "spoilage", "capital", "asset", "any"] },
+        type: { type: "string", enum: ["sale", "income", "expense", "spoilage", "capital", "asset", "any"] },
         period,
         limit: { type: "integer", minimum: 1, maximum: 50 },
       },
@@ -230,6 +230,11 @@ export function runTool(name: string, input: Record<string, unknown>, view: Agen
   }
   const entries = view.data.entries;
   const now = view.now;
+  // Kinds of expense and income by the names the owners gave them in Settings.
+  setKindLabels(
+    Object.fromEntries(view.data.businessSettings.map((s) => [s.key, s.value])),
+    (view.data.budgets as { category?: string }[]).map((b) => b.category ?? "").filter(Boolean),
+  );
 
   switch (name) {
     case "business_overview": {
@@ -246,6 +251,7 @@ export function runTool(name: string, input: Record<string, unknown>, view: Agen
           money_paid: s.moneyOut,
           of_which_long_term_assets: s.assetsOut,
           sales: s.sales,
+          other_income: s.otherIncome,
           expenses: s.expenses,
           spoilage_at_cost: s.spoiled,
           money_earned: s.earned,
@@ -254,7 +260,7 @@ export function runTool(name: string, input: Record<string, unknown>, view: Agen
           overdue_receivables: s.overdueReceivables,
           overdue_payables: s.overduePayables,
           definitions:
-            "money_received/money_paid are cash that moved in the period (payments counted when made). money_earned = sales − expenses − spoilage, paid or not. Capital is money in but not a sale; long-term assets are money out but not expenses; neither is in money_earned.",
+            "money_received/money_paid are cash that moved in the period (payments counted when made). money_earned = sales + other_income − expenses − spoilage, paid or not. other_income is money in that isn't a sale (refunds, interest, grants). Capital is money in but not a sale; long-term assets are money out but not expenses; neither is in money_earned.",
         }),
       };
     }
@@ -300,9 +306,9 @@ export function runTool(name: string, input: Record<string, unknown>, view: Agen
     case "spending": {
       const p = resolvePeriod(input.period, now);
       const cat = input.category ? String(input.category).toLowerCase() : null;
-      const exp = entries.filter((e) => e.type === "EXPENSE" && inPeriod(e, p) && (!cat || (e.category ?? "").toLowerCase() === cat || (EXPENSE_CATEGORY_LABELS[e.category ?? ""] ?? "").toLowerCase() === cat));
+      const exp = entries.filter((e) => e.type === "EXPENSE" && inPeriod(e, p) && (!cat || (e.category ?? "").toLowerCase() === cat || labelOfKind(e.category).toLowerCase() === cat));
       const byCat = new Map<string, number>();
-      for (const e of exp) byCat.set(EXPENSE_CATEGORY_LABELS[e.category ?? ""] ?? e.category ?? "Uncategorized", r2((byCat.get(EXPENSE_CATEGORY_LABELS[e.category ?? ""] ?? e.category ?? "Uncategorised") ?? 0) + (e.amount ?? 0)));
+      for (const e of exp) byCat.set(labelOfKind(e.category), r2((byCat.get(labelOfKind(e.category)) ?? 0) + (e.amount ?? 0)));
       const top = [...exp].sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0)).slice(0, 10).map((e) => row(e, view));
       const assets = entries.filter((e) => e.type === "ASSET" && inPeriod(e, p)).map((e) => row(e, view));
       return { result: json({ period: p, total_expenses: r2(exp.reduce((s, e) => s + (e.amount ?? 0), 0)), by_category: Object.fromEntries(byCat), largest: top, long_term_assets_not_expenses: assets }) };
@@ -363,11 +369,11 @@ export function runTool(name: string, input: Record<string, unknown>, view: Agen
     case "find_transactions": {
       const p = input.period ? resolvePeriod(input.period, now) : "all";
       const t = String(input.type ?? "any");
-      const typeMap: Record<string, EntryType> = { sale: "SALE", expense: "EXPENSE", spoilage: "WASTE", capital: "CAPITAL", asset: "ASSET" };
+      const typeMap: Record<string, EntryType> = { sale: "SALE", income: "INCOME", expense: "EXPENSE", spoilage: "WASTE", capital: "CAPITAL", asset: "ASSET" };
       const q = String(input.text ?? "").trim().toLowerCase();
       const limit = Math.min(50, Math.max(1, Number(input.limit) || 15));
       const rows = entries
-        .filter((e) => ["SALE", "EXPENSE", "WASTE", "CAPITAL", "ASSET", "RND"].includes(e.type))
+        .filter((e) => ["SALE", "INCOME", "EXPENSE", "WASTE", "CAPITAL", "ASSET", "RND"].includes(e.type))
         .filter((e) => t === "any" || e.type === typeMap[t])
         .filter((e) => inPeriod(e, p))
         .filter((e) => !q || [e.sku, e.counterparty, e.notes, e.category].join(" ").toLowerCase().includes(q))
@@ -575,7 +581,7 @@ export function habitsOf(entries: Entry[], userId: string, role: Role): string |
   const products = top(sales.flatMap((e) => (e.lineItems?.length ? e.lineItems.map((l) => l.name) : [e.sku])));
   const buyers = top(sales.map((e) => e.counterparty));
   const expenses = mine.filter((e) => e.type === "EXPENSE");
-  const payees = top(expenses.map((e) => (e.counterparty ? `${e.counterparty} (${EXPENSE_CATEGORY_LABELS[e.category ?? ""] ?? e.category ?? "expense"})` : null)));
+  const payees = top(expenses.map((e) => (e.counterparty ? `${e.counterparty} (${labelOfKind(e.category)})` : null)));
   const methods = role === "executive" ? top(mine.map((e) => (e.paymentMethod ? describePaymentMethod(e.paymentMethod, e.bankName).toLowerCase() : null)), 2) : [];
   const usual = (q: number[]) => {
     const sorted = [...q].sort((a, b) => a - b);

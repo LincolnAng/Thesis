@@ -18,7 +18,8 @@ import { CustomerNameInput } from "@/components/customers/customer-name-input";
 import { SupplierNameInput } from "@/components/suppliers/supplier-name-input";
 import { ConfirmDeleteButton } from "@/components/data-table/confirm-delete-button";
 import { useStore } from "@/lib/store/use-store";
-import { EXPENSE_CATEGORY_LABELS, ENTRY_TYPE_LABELS, INVESTMENT_CATEGORIES, PRICE_TYPE_LABELS, formatPeso } from "@/lib/format";
+import { kindLabelMap } from "@/lib/transactions/categories";
+import { ENTRY_TYPE_LABELS, INVESTMENT_CATEGORIES, PRICE_TYPE_LABELS, formatPeso } from "@/lib/format";
 import { isExecutive, useCurrentUser } from "@/lib/auth/current-user";
 import { MethodFields } from "@/components/transactions/method-fields";
 import { PAYMENT_TERMS, dueFromTerms, paidSoFar, termsLabel, todayOf } from "@/lib/transactions/ledger";
@@ -511,7 +512,7 @@ export function QuickEditForm({
           <ChipGroup
             options={[...INVESTMENT_CATEGORIES]}
             value={(INVESTMENT_CATEGORIES as readonly string[]).includes(draft.category ?? "") ? (draft.category as string) : "rnd"}
-            labels={EXPENSE_CATEGORY_LABELS}
+            labels={kindLabelMap()}
             onChange={(v) => set("category", v)}
           />
           <p className="text-xs text-muted-foreground">Funded by the owners — kept apart from the business&apos;s money in and out.</p>
@@ -539,7 +540,7 @@ export function QuickEditForm({
           <ChipGroup
             options={expenseCategories}
             value={draft.category ?? "misc"}
-            labels={EXPENSE_CATEGORY_LABELS}
+            labels={kindLabelMap()}
             onChange={(v) => set("category", v)}
           />
         </div>

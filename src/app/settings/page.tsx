@@ -1,5 +1,6 @@
 "use client";
 
+import { TransactionTypesCard } from "@/components/settings/transaction-types-card";
 import { AiLimitCard } from "@/components/settings/ai-limit-card";
 import { AiCostsPanel } from "@/components/settings/ai-costs-panel";
 import { isExecutive, useCurrentUser } from "@/lib/auth/current-user";
@@ -72,7 +73,11 @@ export default function SettingsPageInner() {
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
   const [keyTest, setKeyTest] = useState<{ ok: boolean; message: string } | null>(null);
   const [testing, setTesting] = useState(false);
-  const [tab, setTab] = useState<"general" | "people" | "activity" | "ai" | "costs" | "sheet">("general");
+  const [tab, setTab] = useState<"general" | "people" | "types" | "activity" | "ai" | "costs" | "sheet">("general");
+  // A link straight to a tab, e.g. ?tab=types from the transaction form.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "types") setTab("types");
+  }, []);
   const [textSize, setTextSize] = useTextSize();
 
   // next-themes resolves the real theme synchronously on the client's first render
@@ -311,6 +316,7 @@ export default function SettingsPageInner() {
           tabs={[
             ["general", "General"],
             ["people", "People"],
+            ["types", "Transaction types"],
             ["activity", "History"],
             ["ai", "AI assistant"],
             ["costs", "AI costs"],
@@ -336,6 +342,8 @@ export default function SettingsPageInner() {
           <PeopleCard />
         </div>
       )}
+
+      {tab === "types" && <TransactionTypesCard />}
 
       {tab === "activity" && (
         <div className="flex flex-col gap-4">

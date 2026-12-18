@@ -2,7 +2,8 @@
 
 import { Fragment, useMemo, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, HandCoins, History as HistoryIcon, Pencil, Trash2 } from "lucide-react";
-import { ENTRY_TYPE_LABELS, EXPENSE_CATEGORY_LABELS, PRICE_TYPE_LABELS, describePaymentMethod, formatDate, formatPeso } from "@/lib/format";
+import { labelOfKind } from "@/lib/transactions/categories";
+import { ENTRY_TYPE_LABELS, PRICE_TYPE_LABELS, describePaymentMethod, formatDate, formatPeso } from "@/lib/format";
 import { currentDueDate, termsLabel, dueInfo, frequencyLabel, installmentSchedule, methodOf, obligationInfo, obligationKind, outstanding, paymentsOf } from "@/lib/transactions/ledger";
 import { isMaterialWaste } from "@/lib/transactions/waste";
 import { fullName } from "@/lib/summary/product-sizes";
@@ -40,7 +41,7 @@ import type { Entry, Product } from "@/lib/store/types";
 type SortKey = "date" | "amount";
 
 /** Money moves in these types; spoilage and older owner-funded investments carry no payment. */
-const hasPayment = (e: Entry) => e.type === "SALE" || e.type === "EXPENSE" || e.type === "CAPITAL" || e.type === "ASSET";
+const hasPayment = (e: Entry) => e.type === "SALE" || e.type === "EXPENSE" || e.type === "CAPITAL" || e.type === "INCOME" || e.type === "ASSET";
 
 interface ProductLine {
   name: string;
@@ -108,6 +109,8 @@ function typeLabel(e: Entry): string {
       return "Sale";
     case "EXPENSE":
       return "Expense";
+    case "INCOME":
+      return "Other income";
     case "CAPITAL":
     case "ASSET":
     case "RND":
@@ -474,7 +477,7 @@ export function TransactionTable({
                   {/* Every product in the order, one per line, each with its own quantity on the same line next door. */}
                   <td
                     className={td}
-                    title={items.map((l) => l.name).join(", ") + (e.type === "EXPENSE" && e.category ? ` · ${EXPENSE_CATEGORY_LABELS[e.category] ?? e.category}` : "")}
+                    title={items.map((l) => l.name).join(", ") + ((e.type === "EXPENSE" || e.type === "INCOME") && e.category ? ` · ${labelOfKind(e.category)}` : "")}
                   >
                     {items.map((l, j) => (
                       <span key={j} className="block truncate leading-6">

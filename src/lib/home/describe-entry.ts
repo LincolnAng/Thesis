@@ -1,5 +1,6 @@
 import { formatPeso } from "@/lib/format";
-import { EXPENSE_CATEGORY_LABELS, ENTRY_TYPE_LABELS, PRICE_TYPE_LABELS } from "@/lib/format";
+import { ENTRY_TYPE_LABELS, PRICE_TYPE_LABELS } from "@/lib/format";
+import { labelOfKind } from "@/lib/transactions/categories";
 import { findProduct } from "@/lib/summary/product-match";
 import type { Entry, Product, RawMaterialStock } from "@/lib/store/types";
 
@@ -17,17 +18,17 @@ export function categoryBadgeLabel(draft: EntryDraft): string {
   const base = ENTRY_TYPE_LABELS[draft.type] ?? draft.type;
   if (draft.type === "SALE" && draft.priceType) return `${base} · ${PRICE_TYPE_LABELS[draft.priceType]}`;
   if (draft.type === "EXPENSE" && draft.category) {
-    return `${base} · ${EXPENSE_CATEGORY_LABELS[draft.category] ?? draft.category}`;
+    return `${base} · ${labelOfKind(draft.category)}`;
   }
   return base;
 }
 
 export function isMoneyIn(draft: EntryDraft): boolean {
-  return draft.type === "SALE" || draft.type === "CAPITAL";
+  return draft.type === "SALE" || draft.type === "CAPITAL" || draft.type === "INCOME";
 }
 
 export function hasAmount(draft: EntryDraft): boolean {
-  return draft.type === "SALE" || draft.type === "EXPENSE" || draft.type === "CAPITAL" || draft.type === "ASSET";
+  return draft.type === "SALE" || draft.type === "EXPENSE" || draft.type === "CAPITAL" || draft.type === "INCOME" || draft.type === "ASSET";
 }
 
 /** A plain-language one-sentence description, used to ask "is this right?". */

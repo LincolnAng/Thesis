@@ -8,6 +8,8 @@ export type EntryType =
   /** Money put into the business by an owner or investor. Money in, but never a sale:
    *  kept out of sales, revenue and earnings. Recorded when the money actually arrives. */
   | "CAPITAL"
+  /** Money in that isn't a sale or capital: refunds, interest, grants — kinds set in Settings. */
+  | "INCOME"
   /** Money the business spends on something it keeps — machinery, a freezer, equipment.
    *  Money out when paid (a payable until then), but not an everyday operating expense,
    *  so it stays out of expenses and earnings. */

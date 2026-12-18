@@ -43,14 +43,16 @@ import {
   summarize,
   type ObligationRow,
 } from "@/lib/transactions/ledger";
-import { EXPENSE_CATEGORY_LABELS, formatPeso, pluralize } from "@/lib/format";
+import { formatPeso, pluralize } from "@/lib/format";
+import { labelOfKind } from "@/lib/transactions/categories";
 import type { Entry, EntryType } from "@/lib/store/types";
 
 /** Which kinds of transaction the list shows. One list, never split by direction. */
-type Kind = "all" | "SALE" | "EXPENSE" | "RECEIVABLE" | "PAYABLE" | "INVEST" | "WASTE" | "MATERIAL_WASTE";
+type Kind = "all" | "SALE" | "INCOME" | "EXPENSE" | "RECEIVABLE" | "PAYABLE" | "INVEST" | "WASTE" | "MATERIAL_WASTE";
 const KINDS: [Kind, string][] = [
   ["all", "All"],
   ["SALE", "Sales"],
+  ["INCOME", "Other income"],
   ["EXPENSE", "Expenses"],
   ["RECEIVABLE", "Accounts receivable"],
   ["PAYABLE", "Accounts payable"],
@@ -60,7 +62,7 @@ const KINDS: [Kind, string][] = [
 ];
 // Employees see sales, everyday expenses, spoilage and waste — never what is owed or invested.
 const EMPLOYEE_KINDS: Kind[] = ["all", "SALE", "EXPENSE", "WASTE", "MATERIAL_WASTE"];
-const LEDGER_TYPES = new Set<EntryType>(["SALE", "EXPENSE", "RND", "CAPITAL", "ASSET", "WASTE"]);
+const LEDGER_TYPES = new Set<EntryType>(["SALE", "INCOME", "EXPENSE", "RND", "CAPITAL", "ASSET", "WASTE"]);
 const byNewest = (a: Entry, b: Entry) => b.timestamp.localeCompare(a.timestamp);
 
 function monthLabel(key: string, style: "long" | "short" = "long") {
@@ -139,7 +141,7 @@ function TransactionsPageInner() {
       suppliers: uniq(ledger.filter((e) => e.type === "EXPENSE" || e.type === "ASSET").map((e) => e.counterparty)),
       recorders: uniq(ledger.map((e) => e.loggedByName)),
       banks: uniq(ledger.map((e) => methodOf(e).bank)),
-      categories: uniq(ledger.filter((e) => e.type === "EXPENSE").map((e) => e.category)).map((c): [string, string] => [c, EXPENSE_CATEGORY_LABELS[c] ?? c]),
+      categories: uniq(ledger.filter((e) => e.type === "EXPENSE").map((e) => e.category)).map((c): [string, string] => [c, labelOfKind(c)]),
     };
   }, [ledger, products]);
 
@@ -154,7 +156,7 @@ function TransactionsPageInner() {
     if (filters.category && e.category !== filters.category) return false;
     // Payment characteristics. Spoilage and older owner-funded investments have none to match.
     if (filters.status || filters.method || filters.bank) {
-      if (e.type !== "SALE" && e.type !== "EXPENSE" && e.type !== "ASSET" && e.type !== "CAPITAL") return false;
+      if (e.type !== "SALE" && e.type !== "EXPENSE" && e.type !== "ASSET" && e.type !== "CAPITAL" && e.type !== "INCOME") return false;
       if (filters.method || filters.bank) {
         const how = methodOf(e);
         if (filters.method && how.method !== filters.method) return false;
@@ -192,7 +194,8 @@ function TransactionsPageInner() {
     return true;
   };
 
-  const kinds = exec ? KINDS : KINDS.filter(([k]) => EMPLOYEE_KINDS.includes(k));
+  // "Other income" shows once there's some, rather than as one more empty tab.
+  const kinds = (exec ? KINDS : KINDS.filter(([k]) => EMPLOYEE_KINDS.includes(k))).filter(([k]) => k !== "INCOME" || ledger.some((e) => e.type === "INCOME"));
   const effectiveKind: Kind = kinds.some(([k]) => k === kind) ? kind : "all";
   // How many receivables or payables still have something owed, for the tab's badge.
   const openCount = (k: "RECEIVABLE" | "PAYABLE") =>
@@ -329,7 +332,7 @@ function TransactionsPageInner() {
               value={summary.earned}
               tone={summary.earned >= 0 ? "good" : "bad"}
               filled
-              note={summary.spoiled > 0 ? `Sales − expenses − ${formatPeso(summary.spoiled)} spoiled` : "Sales − expenses"}
+              note={`Sales${summary.otherIncome > 0 ? ` + ${formatPeso(summary.otherIncome)} other income` : ""} − expenses${summary.spoiled > 0 ? ` − ${formatPeso(summary.spoiled)} spoiled` : ""}`}
             />
           </section>
         ) : null /* Employees see no totals: what the company earns and spends stays with Executives. */}

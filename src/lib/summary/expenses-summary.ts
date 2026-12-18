@@ -1,4 +1,4 @@
-import { EXPENSE_CATEGORY_LABELS } from "@/lib/format";
+import { labelOfKind } from "@/lib/transactions/categories";
 import { chipColor } from "@/lib/chart-colors";
 import { BUILT_IN_EXPENSE_CATEGORIES, type Entry, type ExpenseCategory } from "@/lib/store/types";
 import { entriesInMonth, pctChange, sortByDateDesc, sum } from "./period";
@@ -66,7 +66,7 @@ export function computeExpensesSummary(
     const budget = categoryBudgets[category] ?? 0;
     return {
       category,
-      label: EXPENSE_CATEGORY_LABELS[category] ?? category,
+      label: labelOfKind(category),
       amount,
       pctOfTotal: total > 0 ? Math.round((amount / total) * 100) : 0,
       barPct: maxAmount > 0 ? (amount / maxAmount) * 100 : 0,

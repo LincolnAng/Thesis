@@ -6,7 +6,8 @@ import { useStore } from "@/lib/store/use-store";
 import { removeCategoryBudget, setCategoryBudget } from "@/lib/store/store";
 import { CATEGORY_ORDER, computeExpensesSummary } from "@/lib/summary/expenses-summary";
 import { CategoryIcon } from "@/lib/summary/category-icons";
-import { EXPENSE_CATEGORY_LABELS, formatPeso } from "@/lib/format";
+import { formatPeso } from "@/lib/format";
+import { labelOfKind } from "@/lib/transactions/categories";
 import type { ExpenseCategory } from "@/lib/store/types";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,7 @@ function CategoryBudgetRow({
   const budgetField = useNumericDraft(budget, (n) => setCategoryBudget(category, n));
   const overBudget = budget > 0 && spent > budget;
   const withinBudget = budget > 0 && spent <= budget;
-  const label = EXPENSE_CATEGORY_LABELS[category] ?? category;
+  const label = labelOfKind(category);
 
   return (
     <div className="space-y-2 rounded-xl border border-border p-2.5">
@@ -157,7 +158,7 @@ export function CategoryBudgetEditor() {
             <option value="">Track a built-in category…</option>
             {availableBuiltIns.map((c) => (
               <option key={c} value={c}>
-                {EXPENSE_CATEGORY_LABELS[c] ?? c}
+                {labelOfKind(c)}
               </option>
             ))}
           </select>
