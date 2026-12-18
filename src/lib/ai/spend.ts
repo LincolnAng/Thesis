@@ -30,6 +30,14 @@ const PRICES: [RegExp, number, number, number?][] = [
   [/^grok-4\.5/, 2, 6, 0.3],
   [/^grok-(4\.3|4\.20)/, 1.25, 2.5, 0.2],
   [/^grok-build/, 1, 2, 0.2],
+  // Other providers' default models (lib/ai/providers), at their list prices when added —
+  // approximate; set the exact price in Settings → AI assistant when it matters.
+  [/^(openai\/)?gpt-5-mini/, 0.25, 2],
+  [/^(openai\/)?gpt-5/, 1.25, 10],
+  [/^(google\/)?gemini-2\.5-flash/, 0.3, 2.5],
+  [/^(google\/)?gemini-2\.5-pro/, 1.25, 10],
+  [/^deepseek-chat/, 0.28, 0.42],
+  [/^llama-3\.3-70b/, 0.59, 0.79],
 ];
 /** Each web search, in US dollars. */
 const webSearchUsd = (model: string) => (model.startsWith("grok-") ? 0.005 : 0.01);
@@ -42,6 +50,15 @@ export interface Usage {
   server_tool_use?: { web_search_requests?: number | null } | null;
   /** What the provider says the request cost, when it says (Grok does). Used instead of the table. */
   cost_usd?: number | null;
+}
+
+/**
+ * Prices a request at what the owner entered in Settings for the chosen model, when they did
+ * and the provider didn't state the cost itself.
+ */
+export function withOwnerPrices(usage: Usage, priceIn: number | null, priceOut: number | null): Usage {
+  if (typeof usage.cost_usd === "number" || !priceIn || !priceOut) return usage;
+  return { ...usage, cost_usd: ((usage.input_tokens ?? 0) * priceIn + (usage.output_tokens ?? 0) * priceOut) / 1_000_000 };
 }
 
 export function costUsd(model: string, usage: Usage | null | undefined): number {

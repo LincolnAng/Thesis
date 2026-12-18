@@ -9,7 +9,10 @@ import { modelFor, tierFor } from "@/lib/ai/route-model";
 import { habitsOf, runTool, toolsFor, type AgentView, type Proposal } from "@/lib/ai/agent-tools";
 import { aiMemoryCollection, MAX_NOTES, type AiMemoryNote } from "@/lib/sheets/ai-memory";
 import { NAV_ITEMS, SECONDARY_ITEMS } from "@/lib/nav-items";
-import { grokModelFor, grokRespond, grokTools, providerOf, type ToolDef } from "@/lib/ai/grok";
+import { grokModelFor, grokRespond, grokTools, type ToolDef } from "@/lib/ai/grok";
+import { PROVIDERS, compatModelFor, resolveProvider, usesCompat } from "@/lib/ai/providers";
+import { compatChat, compatTools, type CompatMessage } from "@/lib/ai/openai-compat";
+import { withOwnerPrices } from "@/lib/ai/spend";
 import { fullName } from "@/lib/summary/product-sizes";
 
 /**
@@ -155,8 +158,8 @@ export async function POST(req: NextRequest) {
 
   // The smallest model that can do the job, by what was just asked. A model set in Settings
   // only counts when it belongs to the provider the key is for.
-  const provider = providerOf(apiKey);
-  const settingsModel = settings.model && settings.model.startsWith("grok-") === (provider === "grok") ? settings.model : null;
+  const provider = resolveProvider(settings.provider, apiKey);
+  const settingsModel = settings.model && ((provider === "grok" && settings.model.startsWith("grok-")) || (provider === "claude" && settings.model.startsWith("claude-"))) ? settings.model : null;
   const lastUser = turns[turns.length - 1].text;
   const { model, effort } = modelFor(tierFor(lastUser), settingsModel);
 
@@ -232,6 +235,40 @@ export async function POST(req: NextRequest) {
       }
       previous = r.id;
       input = outputs;
+    }
+    return NextResponse.json(finish());
+  }
+
+  if (usesCompat(provider)) {
+    // OpenAI-style services (OpenAI, Gemini, DeepSeek, OpenRouter, Groq, custom): the same tools as
+    // functions, run here, their results sent back, until it answers. No web search on these.
+    const compatModel = compatModelFor(provider, model, settings.model);
+    const baseUrl = provider === "custom" ? (settings.baseUrl ?? "") : (PROVIDERS[provider].baseUrl ?? "");
+    const functions = compatTools(toolsFor(view.role) as ToolDef[]);
+    const noWeb = "\n\nYou can't search the web in this setup: answer from what you know and from the shop's records, and say so when something may be out of date.";
+    const convo: CompatMessage[] = [
+      { role: "system", content: `${SYSTEM}\n\n${context}${noWeb}` },
+      ...messages.map((m) => ({ role: m.role, content: typeof m.content === "string" ? m.content : "" }) as CompatMessage),
+    ];
+    for (let step = 0; step < MAX_STEPS; step++) {
+      const left = DEADLINE_MS - (Date.now() - started);
+      if (left <= 0) break;
+      const r = await compatChat({ provider, baseUrl, apiKey, model: compatModel, messages: convo, tools: functions, maxTokens: 8000, signal: AbortSignal.timeout(left) });
+      if (!r.ok) {
+        if (r.status === 401 || r.status === 403) return NextResponse.json({ success: false, reason: "bad_api_key" }, { status: 503 });
+        if (r.status === 429) return NextResponse.json({ success: false, reason: "busy" }, { status: 503 });
+        if (!r.status && step > 0) break;
+        return NextResponse.json({ success: false, reason: r.status ? "ai_error" : "unreachable", detail: r.error }, { status: 502 });
+      }
+      await recordAiUsage(compatModel, withOwnerPrices(r.usage, settings.priceIn, settings.priceOut), use);
+      if (r.text) finalText = r.text;
+      if (r.calls.length === 0 || !r.message) break;
+      convo.push(r.message);
+      for (const c of r.calls) {
+        const outcome = await call(c.name, c.input);
+        if (outcome.proposal) proposal = outcome.proposal;
+        convo.push({ role: "tool", tool_call_id: c.id, content: outcome.result });
+      }
     }
     return NextResponse.json(finish());
   }

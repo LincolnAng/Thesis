@@ -1,5 +1,8 @@
-import { LIMIT_REACHED, aiBudgetOpen, newAiRequestId, recordAiUsage, type AiUseTag, type Usage } from "@/lib/ai/spend";
-import { grokModelFor, grokRespond, grokTools, providerOf } from "@/lib/ai/grok";
+import { LIMIT_REACHED, aiBudgetOpen, newAiRequestId, recordAiUsage, withOwnerPrices, type AiUseTag, type Usage } from "@/lib/ai/spend";
+import { grokModelFor, grokRespond, grokTools } from "@/lib/ai/grok";
+import { PROVIDERS, compatModelFor, resolveProvider, usesCompat, type ProviderId } from "@/lib/ai/providers";
+import { compatChat } from "@/lib/ai/openai-compat";
+import { getAiSettings, type AiSettings } from "@/lib/sheets/settings";
 const ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages";
 export const CLAUDE_MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 /** Advice is the one genuinely hard reasoning job here, so it gets the stronger model.
@@ -62,8 +65,8 @@ export async function callClaude(params: {
 }): Promise<AnthropicCallResult> {
   const apiKey = params.apiKey || process.env.ANTHROPIC_API_KEY;
   const chosen = params.model || CLAUDE_MODEL;
-  // A Grok model left in Settings from an xAI key means nothing to Claude.
-  const model = chosen.startsWith("grok-") ? CLAUDE_MODEL : chosen;
+  // Another provider's model left in Settings (grok-…, gpt-…) means nothing to Claude.
+  const model = chosen.startsWith("claude-") ? chosen : CLAUDE_MODEL;
 
   if (!apiKey) {
     return {
@@ -79,7 +82,12 @@ export async function callClaude(params: {
     return { ok: false, text: "", usage: { input_tokens: 0, output_tokens: 0 }, error: LIMIT_REACHED };
   }
 
-  if (providerOf(apiKey) === "grok") return callGrok({ ...params, apiKey, model: chosen });
+  // The provider chosen in Settings (or the key's own): Grok and the OpenAI-style services have
+  // their own clients; Claude carries on below.
+  const ai = await getAiSettings();
+  const provider = resolveProvider(ai.provider, apiKey);
+  if (provider === "grok") return callGrok({ ...params, apiKey, model: chosen });
+  if (usesCompat(provider)) return callCompat({ ...params, apiKey }, provider, ai);
 
   // Without this a hung Anthropic response leaves the request (and the chat UI's typing
   // indicator) spinning indefinitely, with no way back to the manual-entry fallback.
@@ -202,6 +210,29 @@ async function callGrok(params: Parameters<typeof callClaude>[0] & { apiKey: str
   } finally {
     clearTimeout(timeout);
   }
+}
+
+/**
+ * The same call on an OpenAI-style service (lib/ai/openai-compat). No web search there: the
+ * answer comes from what's in the request.
+ */
+async function callCompat(params: Parameters<typeof callClaude>[0] & { apiKey: string }, provider: ProviderId, ai: AiSettings): Promise<AnthropicCallResult> {
+  const model = compatModelFor(provider, params.model, ai.model);
+  const baseUrl = provider === "custom" ? (ai.baseUrl ?? "") : (PROVIDERS[provider].baseUrl ?? "");
+  const system = typeof params.system === "string" ? params.system : params.system.map((b) => b.text).join("\n\n");
+  const r = await compatChat({
+    provider,
+    baseUrl,
+    apiKey: params.apiKey,
+    model,
+    messages: [{ role: "system", content: system }, ...params.messages],
+    // Thinking models spend part of this on reasoning before they write a word.
+    maxTokens: Math.max(params.maxTokens ?? 1000, 4000),
+    signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
+  });
+  if (!r.ok) return { ok: false, text: "", usage: { input_tokens: 0, output_tokens: 0 }, error: r.error };
+  await recordAiUsage(model, withOwnerPrices(r.usage, ai.priceIn, ai.priceOut), { feature: "other", ...params.use, requestId: newAiRequestId() });
+  return { ok: true, text: r.text, usage: { input_tokens: r.usage.input_tokens, output_tokens: r.usage.output_tokens } };
 }
 
 /** Models that accept output_config.effort. Everything older errors on it. */

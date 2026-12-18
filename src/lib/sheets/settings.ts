@@ -15,6 +15,13 @@ const KEY_API_KEY = "anthropic_api_key";
 const KEY_MODEL = "anthropic_model";
 const KEY_BOT_LANGUAGE = "bot_language";
 const KEY_MONTHLY_LIMIT = "ai_monthly_limit_php";
+/** Which AI answers (lib/ai/providers) — blank on keys saved before it could be chosen. */
+const KEY_PROVIDER = "ai_provider";
+/** A custom provider's OpenAI-style address. */
+const KEY_BASE_URL = "ai_base_url";
+/** What the chosen model costs, US dollars per million tokens, for models the app has no price for. */
+const KEY_PRICE_IN = "ai_price_in_usd";
+const KEY_PRICE_OUT = "ai_price_out_usd";
 /** What AI cost this month, in US dollars, one row per month: "ai_spend:2026-10". */
 const spendKey = (month: string) => `ai_spend:${month}`;
 
@@ -27,6 +34,12 @@ export interface AiSettings {
   botLanguage: BotLanguage;
   /** The most the shop will spend on AI in a month, in pesos. Null means no limit. */
   monthlyLimitPhp: number | null;
+  /** The provider chosen in Settings, or null to go by the key. */
+  provider: string | null;
+  baseUrl: string | null;
+  /** US dollars per million input / output tokens, when set. */
+  priceIn: number | null;
+  priceOut: number | null;
 }
 
 // These settings (API key, model, bot language) change maybe a handful of times ever, but
@@ -56,16 +69,33 @@ async function readAiSettings(): Promise<AiSettings> {
     model: byKey.get(KEY_MODEL)?.trim() || null,
     botLanguage: VALID_BOT_LANGUAGES.includes(storedLanguage as BotLanguage) ? (storedLanguage as BotLanguage) : "english",
     monthlyLimitPhp: Number(byKey.get(KEY_MONTHLY_LIMIT)) > 0 ? Number(byKey.get(KEY_MONTHLY_LIMIT)) : null,
+    provider: byKey.get(KEY_PROVIDER)?.trim() || null,
+    baseUrl: byKey.get(KEY_BASE_URL)?.trim() || null,
+    priceIn: Number(byKey.get(KEY_PRICE_IN)) > 0 ? Number(byKey.get(KEY_PRICE_IN)) : null,
+    priceOut: Number(byKey.get(KEY_PRICE_OUT)) > 0 ? Number(byKey.get(KEY_PRICE_OUT)) : null,
   };
 }
 
-export async function saveAiSettings(patch: { apiKey?: string; model?: string; botLanguage?: BotLanguage; monthlyLimitPhp?: number | null }): Promise<void> {
+export async function saveAiSettings(patch: {
+  apiKey?: string;
+  model?: string;
+  botLanguage?: BotLanguage;
+  monthlyLimitPhp?: number | null;
+  provider?: string;
+  baseUrl?: string;
+  priceIn?: number | null;
+  priceOut?: number | null;
+}): Promise<void> {
   clearAiSettingsCache();
   const updates: Array<[string, string]> = [];
   if (patch.apiKey !== undefined) updates.push([KEY_API_KEY, patch.apiKey]);
   if (patch.model !== undefined) updates.push([KEY_MODEL, patch.model]);
   if (patch.botLanguage !== undefined) updates.push([KEY_BOT_LANGUAGE, patch.botLanguage]);
   if (patch.monthlyLimitPhp !== undefined) updates.push([KEY_MONTHLY_LIMIT, patch.monthlyLimitPhp ? String(patch.monthlyLimitPhp) : ""]);
+  if (patch.provider !== undefined) updates.push([KEY_PROVIDER, patch.provider]);
+  if (patch.baseUrl !== undefined) updates.push([KEY_BASE_URL, patch.baseUrl]);
+  if (patch.priceIn !== undefined) updates.push([KEY_PRICE_IN, patch.priceIn ? String(patch.priceIn) : ""]);
+  if (patch.priceOut !== undefined) updates.push([KEY_PRICE_OUT, patch.priceOut ? String(patch.priceOut) : ""]);
   // update() writes over the key's row, or adds one when there isn't one yet.
   for (const [key, value] of updates) await aiSettingsCollection.update(key, { key, value });
 }
