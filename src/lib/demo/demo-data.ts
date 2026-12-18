@@ -575,6 +575,13 @@ export function buildDemoData(now = new Date()): BusinessData {
     timeRecords,
     payroll: [],
     calendarItems,
+    // The demo's regular buyers, with made-up contact details.
+    customers: [
+      { id: "demo-cust-sarisari", name: "Sari-Sari Hub", address: "12 Rizal St., Poblacion", mobile: "0917 555 0181", email: "", customerType: "reseller", notes: "Restocks about monthly; pays by cheque.", createdAt: at(start, 9) },
+      { id: "demo-cust-casaverde", name: "Casa Verde Hotel", address: "Km 7 Coastal Road", mobile: "0918 555 0127", email: "purchasing@casaverde.example", customerType: "business", notes: "Hotel restaurant. 30-day terms.", createdAt: at(start, 9) },
+      { id: "demo-cust-brewlane", name: "Brew Lane Café", address: "Unit 3, Lane Arcade", mobile: "0927 555 0163", email: "", customerType: "business", notes: "Ice cream every two weeks.", createdAt: at(start, 9) },
+      { id: "demo-cust-kapetkakaw", name: "Kape't Kakaw Pasalubong", address: "Airport Road", mobile: "0995 555 0110", email: "", customerType: "distributor", notes: "Pasalubong shop near the airport.", createdAt: at(start, 9) },
+    ],
     stockTransfers: [],
     tingi: [],
     productionRuns,

@@ -1,4 +1,4 @@
-import type { ActivityEvent, CalendarItem, Entry, EntryType, PayrollRecord, RawMaterialStock, Role, StaffMember, StockTransfer, TimeRecord, TingiMove, ProductionRun, TaskTick } from "@/lib/store/types";
+import type { ActivityEvent, CalendarItem, Customer, Entry, EntryType, PayrollRecord, RawMaterialStock, Role, StaffMember, StockTransfer, TimeRecord, TingiMove, ProductionRun, TaskTick } from "@/lib/store/types";
 import type { ProductRow, RecipeRow } from "@/lib/store/sheet-shapes";
 import { entryIntegrityProblem } from "@/lib/transactions/ledger";
 import { daysIn, periodFor } from "@/lib/payroll/pay";
@@ -39,7 +39,8 @@ export type CollectionName =
   | "stockTransfers"
   | "tingi"
   | "productionRuns"
-  | "taskTicks";
+  | "taskTicks"
+  | "customers";
 
 export type WriteOp = "append" | "update" | "delete" | "migrate";
 
@@ -77,6 +78,8 @@ const EMPLOYEE_SETTING_KEYS = new Set([
   "unavailableDays",
   // The branches, for Inventory.
   "branches",
+  // What the expense kinds are called (the expense form's picker) — names, never amounts.
+  "expenseCategories",
 ]);
 // Selling prices at a branch (Manila's include freight) are prices, so employees see them; the
 // freight cost behind them is not.
@@ -134,6 +137,8 @@ export interface BusinessData {
   payroll: PayrollRecord[];
   /** Already narrowed to what the signed-in person may see (see visibleCalendarItems). */
   calendarItems: CalendarItem[];
+  /** Buyers' contact details (Customers tab). */
+  customers: Customer[];
   stockTransfers: StockTransfer[];
   tingi: TingiMove[];
   productionRuns: ProductionRun[];
@@ -333,6 +338,11 @@ export function decideWrite(req: WriteRequest): WriteDecision {
       // Who did it is stamped here, whatever the browser sent.
       if (op === "append" && item) return { allow: true, item: { ...item, userId: req.user.id, userName: req.user.name } };
       return op === "delete" ? { allow: true } : deny("forbidden");
+    case "customers":
+      // Anyone logging a sale can save a new buyer's details; changing or removing a saved
+      // customer is an Executive's or the Admin's.
+      if (op === "append" && item) return { allow: true, item: { ...item, id: String(item.id ?? ""), createdAt: String(item.createdAt ?? new Date().toISOString()) } };
+      return req.role === "admin" && (op === "update" || op === "delete") ? { allow: true } : deny("forbidden");
     case "machines":
       // The equipment the plan runs on — what each machine makes and how fast. No costs in it,
       // and the people who run the machines are the ones who set them up.

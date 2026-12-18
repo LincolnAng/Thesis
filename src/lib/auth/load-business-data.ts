@@ -15,6 +15,7 @@ import { stockTransfersCollection } from "@/lib/sheets/stock-transfers";
 import { tingiCollection } from "@/lib/sheets/tingi";
 import { productionRunsCollection } from "@/lib/sheets/production";
 import { taskTicksCollection } from "@/lib/sheets/task-ticks";
+import { customersCollection } from "@/lib/sheets/customers";
 import { redactForEmployee, visibleCalendarItems, type BusinessData } from "@/lib/auth/permissions";
 import { assembleProduct, type ProductRow } from "@/lib/store/sheet-shapes";
 import { effectiveProductPrice, productCostPerJar, type CostContext } from "@/lib/summary/recipe-cost";
@@ -29,7 +30,7 @@ import type { Role } from "@/lib/store/types";
  * Returns null when the session's profile no longer exists (deleted on another device).
  */
 export async function loadBusinessDataFor(session: Session): Promise<{ role: Role; data: BusinessData } | null> {
-  const [entries, products, recipes, rawMaterials, suppliers, supplierPriceHistory, budgets, events, eventStock, machines, supplierPrices, businessSettings, users, activity, staff, timeRecords, payroll, calendarItems, stockTransfers, tingi, productionRuns, taskTicks] =
+  const [entries, products, recipes, rawMaterials, suppliers, supplierPriceHistory, budgets, events, eventStock, machines, supplierPrices, businessSettings, users, activity, staff, timeRecords, payroll, calendarItems, stockTransfers, tingi, productionRuns, taskTicks, customers] =
     await Promise.all([
       entriesCollection.getAll(),
       productsCollection.getAll(),
@@ -53,6 +54,7 @@ export async function loadBusinessDataFor(session: Session): Promise<{ role: Rol
       tingiCollection.getAll(),
       productionRunsCollection.getAll(),
       taskTicksCollection.getAll(),
+      customersCollection.getAll(),
     ]);
 
   // The cookie says who signed in; the sheet says who they are now. A deleted profile is
@@ -80,6 +82,7 @@ export async function loadBusinessDataFor(session: Session): Promise<{ role: Rol
     payroll,
     // Everyone, Executives included, sees only their own and what was shared with them.
     calendarItems: visibleCalendarItems(calendarItems, me.id),
+    customers,
     stockTransfers,
     tingi,
     productionRuns,

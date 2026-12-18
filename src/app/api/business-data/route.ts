@@ -17,6 +17,7 @@ import { stockTransfersCollection } from "@/lib/sheets/stock-transfers";
 import { tingiCollection } from "@/lib/sheets/tingi";
 import { productionRunsCollection } from "@/lib/sheets/production";
 import { taskTicksCollection } from "@/lib/sheets/task-ticks";
+import { customersCollection } from "@/lib/sheets/customers";
 import type { SheetCollection } from "@/lib/sheets/collection";
 import { requireSession } from "@/lib/auth/session";
 import { decideWrite, needsExistingRow } from "@/lib/auth/permissions";
@@ -45,6 +46,7 @@ const COLLECTIONS = {
   tingi: tingiCollection,
   productionRuns: productionRunsCollection,
   taskTicks: taskTicksCollection,
+  customers: customersCollection,
 } as const;
 
 type CollectionName = keyof typeof COLLECTIONS;

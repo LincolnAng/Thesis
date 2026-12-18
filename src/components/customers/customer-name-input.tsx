@@ -27,12 +27,21 @@ export function CustomerNameInput({
   inputClassName?: string;
   placeholder?: string;
 }) {
-  const { entries } = useStore();
+  const { entries, customers: saved } = useStore();
   const [open, setOpen] = useState(false);
-  const customers = deriveCustomers(entries);
+  // Buyers from past sales, plus customers saved on the Customers tab who haven't bought yet.
+  const derived = deriveCustomers(entries);
+  const customers = [
+    ...derived,
+    ...saved
+      .filter((c) => !derived.some((d) => d.key === customerKey(c.name)))
+      .map((c) => ({ key: customerKey(c.name), name: c.name, spellings: [c.name], orderCount: 0, totalSpent: 0, avgUnitPrice: null, avgOrderValue: 0, avgOrderQty: 0, lastOrderAt: null, firstOrderAt: null, purchases: [] })),
+  ];
+  const contactOf = (key: string) => saved.find((c) => customerKey(c.name) === key);
   const suggestions = suggestCustomers(value ?? "", customers);
 
   const typed = (value ?? "").trim();
+  const picked = typed ? contactOf(customerKey(typed)) : undefined;
   const isKnown = customers.some((c) => c.key === customerKey(typed));
   const showNewHint = typed !== "" && !isKnown;
 
@@ -74,11 +83,15 @@ export function CustomerNameInput({
                 <span className="truncate text-foreground">{c.name}</span>
               </span>
               <span className="shrink-0 text-xs text-muted-foreground">
-                {pluralize(c.orderCount, "order")} · {formatPeso(c.totalSpent)}
+                {c.orderCount > 0 ? `${pluralize(c.orderCount, "order")} · ${formatPeso(c.totalSpent)}` : (contactOf(c.key)?.mobile ?? "Saved customer")}
               </span>
             </button>
           ))}
         </div>
+      )}
+      {/* A saved customer's details, so the right person is confirmed at a glance. */}
+      {picked && (picked.mobile || picked.address) && (
+        <p className="mt-1 truncate text-[12px] text-muted-foreground">{[picked.mobile, picked.address].filter(Boolean).join(" · ")}</p>
       )}
     </div>
   );

@@ -262,6 +262,25 @@ export interface PriceHistoryPoint {
   price: number;
 }
 
+/** What kind of buyer a customer is — for sorting the list and pricing at a glance. */
+export type CustomerType = "walk_in" | "reseller" | "distributor" | "business" | "other";
+
+/**
+ * A buyer with their contact details, kept in the Customers tab. Their orders aren't stored
+ * here: they're the sales whose buyer name matches (lib/summary/customers), so a customer
+ * saved after years of sales shows every one of them.
+ */
+export interface Customer {
+  id: string;
+  name: string;
+  address: string;
+  mobile: string;
+  email: string;
+  customerType: CustomerType;
+  notes: string;
+  createdAt: string;
+}
+
 export interface Supplier {
   id: string;
   name: string;

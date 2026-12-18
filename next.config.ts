@@ -20,11 +20,9 @@ const nextConfig: NextConfig = {
       { source: "/pricing", destination: "/costing", permanent: false },
       // /inventory is a page again: stock at each branch.
       // People (customers, suppliers, events, team) was removed; its old addresses land on the
-      // nearest page that still holds that kind of thing.
+      // nearest page that still holds that kind of thing. Customers and Events are tabs again.
       { source: "/people", destination: "/", permanent: false },
-      { source: "/customers", destination: "/transactions", permanent: false },
       { source: "/suppliers", destination: "/transactions", permanent: false },
-      { source: "/events", destination: "/calendar", permanent: false },
       // Ask AI now lives on Home.
       { source: "/chat", destination: "/", permanent: false },
     ];

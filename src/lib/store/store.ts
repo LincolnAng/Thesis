@@ -48,6 +48,7 @@ import type {
   TimeRecord,
   PayrollRecord,
   CalendarItem,
+  Customer,
   StockTransfer,
   TingiMove,
   ProductionRun,
@@ -73,6 +74,7 @@ export interface StoreState {
   payroll: PayrollRecord[];
   /** What the signed-in person has on their calendar, and what was shared with them. */
   calendarItems: CalendarItem[];
+  customers: Customer[];
   /** Stock moved between branches. */
   stockTransfers: StockTransfer[];
   tingi: TingiMove[];
@@ -133,6 +135,7 @@ function defaultState(): StoreState {
     timeRecords: [],
     payroll: [],
     calendarItems: [],
+    customers: [],
     stockTransfers: [],
     tingi: [],
     productionRuns: [],
@@ -329,6 +332,7 @@ const COLLECTION_NOUNS: Record<string, string> = {
   timeRecords: "time record",
   payroll: "salary payment",
   calendarItems: "calendar item",
+  customers: "customer",
   stockTransfers: "stock transfer",
   tingi: "tingi",
   productionRuns: "production run",
@@ -698,6 +702,7 @@ async function loadAllFromServer() {
         timeRecords: Array.isArray(json.timeRecords) ? mergePending(json.timeRecords as TimeRecord[], prev.timeRecords) : prev.timeRecords,
         payroll: Array.isArray(json.payroll) ? mergePending(json.payroll as PayrollRecord[], prev.payroll) : prev.payroll,
         calendarItems: Array.isArray(json.calendarItems) ? mergePending(json.calendarItems as CalendarItem[], prev.calendarItems) : prev.calendarItems,
+        customers: Array.isArray(json.customers) ? mergePending(json.customers as Customer[], prev.customers) : prev.customers,
         stockTransfers: Array.isArray(json.stockTransfers) ? mergePending(json.stockTransfers as StockTransfer[], prev.stockTransfers) : prev.stockTransfers,
         tingi: Array.isArray(json.tingi) ? mergePending(json.tingi as TingiMove[], prev.tingi) : prev.tingi,
         productionRuns: Array.isArray(json.productionRuns) ? mergePending(json.productionRuns as ProductionRun[], prev.productionRuns) : prev.productionRuns,
@@ -1424,12 +1429,35 @@ function mergePending<T extends { id: string }>(server: T[], local: T[]): T[] {
   return [...server.filter((r) => !pendingIds.has(r.id)), ...pending];
 }
 
-async function saveSalaryRow(collection: "staff" | "timeRecords" | "payroll" | "calendarItems" | "stockTransfers" | "tingi" | "productionRuns", op: "append" | "update", item: { id: string }): Promise<boolean> {
+async function saveSalaryRow(collection: "staff" | "timeRecords" | "payroll" | "calendarItems" | "stockTransfers" | "tingi" | "productionRuns" | "customers", op: "append" | "update", item: { id: string }): Promise<boolean> {
   pendingSalaryIds.add(item.id);
   const ok = await mirrorOp(collection, op, { id: op === "update" ? item.id : undefined, item });
   // Once the server has it, the next poll will return it; until then keep showing ours.
   if (!ok) pendingSalaryIds.delete(item.id);
   return ok;
+}
+
+// --- Customers ---------------------------------------------------------------------------------
+
+/** Saves a buyer's details. Anyone logging sales can; changing them is an Executive's or the Admin's. */
+export function addCustomer(input: Omit<Customer, "id" | "createdAt">): Customer {
+  const customer: Customer = { ...input, name: input.name.trim(), id: genId("cust"), createdAt: new Date().toISOString() };
+  setState((prev) => ({ ...prev, customers: [...prev.customers, customer] }));
+  void saveSalaryRow("customers", "append", customer);
+  return customer;
+}
+
+export function updateCustomer(id: string, patch: Partial<Omit<Customer, "id" | "createdAt">>) {
+  const current = state.customers.find((c) => c.id === id);
+  if (!current) return;
+  const updated: Customer = { ...current, ...patch, name: (patch.name ?? current.name).trim() };
+  setState((prev) => ({ ...prev, customers: prev.customers.map((c) => (c.id === id ? updated : c)) }));
+  void saveSalaryRow("customers", "update", updated);
+}
+
+export function deleteCustomer(id: string) {
+  setState((prev) => ({ ...prev, customers: prev.customers.filter((c) => c.id !== id) }));
+  void mirrorOp("customers", "delete", { id });
 }
 
 // --- Today at a glance -----------------------------------------------------------------------

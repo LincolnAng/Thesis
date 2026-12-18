@@ -32,6 +32,8 @@ export const SHARED_TABS: Record<string, string[]> = {
     "supplierId", "date", "price",
     // Supplier price
     "materialId", "quantity", "loggedAt",
+    // Customer (added later, so at the end)
+    "address", "mobile", "email", "customerType", "notes", "createdAt",
   ],
   "Events & Stock": [
     "section",

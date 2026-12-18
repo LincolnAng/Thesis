@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Boxes, CalendarDays, Factory, Home, Settings, Tag, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Boxes, CalendarDays, Factory, Home, Settings, Tag, TrendingUp, Users, Wallet, type LucideIcon } from "lucide-react";
 import type { Role } from "@/lib/store/types";
 
 export interface NavItem {
@@ -21,6 +21,7 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Home", icon: Home },
   { href: "/transactions", label: "Transactions", icon: ArrowLeftRight },
+  { href: "/customers", label: "Customers", icon: Users },
   { href: "/inventory", label: "Inventory", icon: Boxes },
   { href: "/costing", label: "Costing", icon: Tag },
   { href: "/production", label: "Production", icon: Factory },
